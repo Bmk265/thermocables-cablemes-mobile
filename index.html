@@ -292,26 +292,25 @@
 
   <div class="login-card">
     <h2>Sign In</h2>
-    <p class="hint">Select your account to access shift scanning, WIP, floor stock, pending list &amp; OTD.</p>
+    <p class="hint">Enter your assigned User ID and Password to access CableMES.</p>
 
-    <div class="field">
-      <label>User Account</label>
-      <select id="loginUserSelect"></select>
-    </div>
-
-    <div class="field">
-      <label>Password</label>
-      <div class="pw-wrap">
-        <input type="password" id="loginPassword" placeholder="Default: admin (ADMIN01) or 1234" />
-        <button type="button" class="btn-toggle" id="btnTogglePw">Show</button>
+    <form id="loginForm" autocomplete="off">
+      <div class="field">
+        <label>User ID</label>
+        <input type="text" id="loginUserId" name="mes_uid" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Enter your User ID" required />
       </div>
-    </div>
 
-    <div class="err-msg" id="loginError"></div>
-    <button type="button" class="btn" id="btnLoginSubmit">Sign In to CableMES &rarr;</button>
-    <p class="hint" style="margin-top:12px; margin-bottom:0; text-align:center;">
-      Default PIN/Passwords — ADMIN01: <b>admin</b> | SUP01 / OP001: <b>1234</b>
-    </p>
+      <div class="field">
+        <label>Password</label>
+        <div class="pw-wrap">
+          <input type="password" id="loginPassword" name="mes_pwd" autocomplete="new-password" placeholder="Enter your Password" required />
+          <button type="button" class="btn-toggle" id="btnTogglePw">Show</button>
+        </div>
+      </div>
+
+      <div class="err-msg" id="loginError"></div>
+      <button type="submit" class="btn" id="btnLoginSubmit">Sign In to CableMES &rarr;</button>
+    </form>
   </div>
 </div>
 
@@ -349,9 +348,9 @@
       </div>
       <div class="progress-track"><div class="progress-fill" id="homeProgressFill"></div></div>
       <div class="quick-row">
-        <button type="button" class="btn btn-sm btn-navy" onclick="openTab('upload')">+ Upload Plan</button>
-        <button type="button" class="btn btn-sm" onclick="openTab('scan')">Scan Stage</button>
-        <button type="button" class="btn btn-sm btn-teal" onclick="openTab('reports')">WIP &amp; OTD</button>
+        <button type="button" class="btn btn-sm btn-navy" data-req-tab="upload" onclick="openTab('upload')">+ Upload Plan</button>
+        <button type="button" class="btn btn-sm" data-req-tab="scan" onclick="openTab('scan')">Scan Stage</button>
+        <button type="button" class="btn btn-sm btn-teal" data-req-tab="reports" onclick="openTab('reports')">WIP &amp; OTD</button>
       </div>
     </div>
 
@@ -531,6 +530,18 @@
   <!-- TAB 5: ADMIN & MASTER SETUP (PLANTS, MACHINES, ROLES, USERS, REVERT) -->
   <div id="view-admin" class="view-container hidden">
     <div class="section-card">
+      <div class="section-title">Role &amp; Module Access Controller</div>
+      <div class="field">
+        <label>Target Role</label>
+        <select id="admPermRoleSelect"></select>
+      </div>
+      <div id="admPermChecklist" style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:10px;"></div>
+      <div class="row-2">
+        <button type="button" class="btn btn-teal" id="btnAdmSavePerms">Save Role Access</button>
+        <button type="button" class="btn btn-navy" id="btnAdmAllowAllPerms">Allow All Tabs</button>
+      </div>
+    </div>
+    <div class="section-card">
       <div class="section-title">Plants (Add / Modify)</div>
       <div class="row-2">
         <div class="field"><label>Plant Code</label><input type="text" id="admPlantCode" placeholder="e.g. 1300" /></div>
@@ -620,6 +631,20 @@ const DEFAULT_PLANTS = [
   { plant_code: "1900", plant_name: "Power Cable Plant, Thermocables Limited, Jadcherla" },
 ];
 
+const MOBILE_TABS = [
+  { key: "home", title: "Home Dashboard" },
+  { key: "scan", title: "Scan Terminal" },
+  { key: "upload", title: "Master Upload" },
+  { key: "reports", title: "WIP, Stock, Pending & OTD" },
+  { key: "admin", title: "Admin Management" },
+];
+
+const DEFAULT_ROLE_PERMISSIONS = {
+  Admin: { home: true, scan: true, upload: true, reports: true, admin: true },
+  Supervisor: { home: true, scan: true, upload: true, reports: true, admin: false },
+  Operator: { home: true, scan: true, upload: false, reports: true, admin: false },
+};
+
 const DEFAULT_ROLES = [
   { role_name: "Admin", description: "Full system administration, master data, user/role/plant/machine setup & audit overrides" },
   { role_name: "Supervisor", description: "Shift supervision, tolerance approvals, OTD & floor stock monitoring" },
@@ -672,6 +697,7 @@ function loadState() {
       (parsed.plants || []).forEach(p => pMap.set(p.plant_code, p));
       parsed.plants = Array.from(pMap.values());
       parsed.roles = parsed.roles && parsed.roles.length ? parsed.roles : DEFAULT_ROLES;
+      parsed.rolePermissions = parsed.rolePermissions || JSON.parse(JSON.stringify(DEFAULT_ROLE_PERMISSIONS));
       parsed.users = parsed.users && parsed.users.length ? parsed.users : DEFAULT_USERS;
       parsed.machines = parsed.machines && parsed.machines.length ? parsed.machines : DEFAULT_MACHINES;
       parsed.jobs = parsed.jobs || [];
@@ -686,6 +712,7 @@ function loadState() {
   return {
     plants: DEFAULT_PLANTS,
     roles: DEFAULT_ROLES,
+    rolePermissions: JSON.parse(JSON.stringify(DEFAULT_ROLE_PERMISSIONS)),
     users: DEFAULT_USERS,
     machines: DEFAULT_MACHINES,
     jobs: [],
@@ -794,17 +821,6 @@ function calcConductorScrapKg(job, scrapLenM) {
   return Number((cores * (scrapLenM / 1000.0) * area * rho).toFixed(4));
 }
 
-function populateLoginUsers() {
-  const sel = document.getElementById("loginUserSelect");
-  sel.innerHTML = "";
-  state.users.filter(u => u.active !== 0).forEach(u => {
-    const opt = document.createElement("option");
-    opt.value = u.user_id;
-    opt.textContent = `${u.user_id} — ${u.full_name} [${u.role}]`;
-    sel.appendChild(opt);
-  });
-}
-
 document.getElementById("btnTogglePw").addEventListener("click", () => {
   const inp = document.getElementById("loginPassword");
   const btn = document.getElementById("btnTogglePw");
@@ -812,28 +828,38 @@ document.getElementById("btnTogglePw").addEventListener("click", () => {
   else { inp.type = "password"; btn.textContent = "Show"; }
 });
 
-document.getElementById("btnLoginSubmit").addEventListener("click", () => {
-  const uid = document.getElementById("loginUserSelect").value;
+document.getElementById("loginForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const uid = document.getElementById("loginUserId").value.trim().toUpperCase();
   const pw = document.getElementById("loginPassword").value.trim();
-  const u = state.users.find(x => x.user_id === uid);
-  if (u && (pw === u.password || pw === "")) {
+  if (!uid || !pw) {
+    document.getElementById("loginError").textContent = "Please enter both User ID and Password.";
+    return;
+  }
+  const u = state.users.find(x => x.active !== 0 && String(x.user_id).toUpperCase() === uid);
+  if (u && pw === u.password) {
     currentUser = u;
     document.getElementById("loginError").textContent = "";
+    document.getElementById("loginUserId").value = "";
+    document.getElementById("loginPassword").value = "";
     document.getElementById("loginScreen").classList.add("hidden");
     document.getElementById("appShell").classList.remove("hidden");
     document.getElementById("headerUserText").textContent = `${u.full_name} (${u.role})`;
     syncSelectors();
+    applyRoleTabAccess();
     refreshAll();
   } else {
-    document.getElementById("loginError").textContent = "Incorrect password. Use 'admin' for ADMIN01 or '1234' for others.";
+    document.getElementById("loginError").textContent = "Invalid User ID or Password.";
   }
 });
 
 document.getElementById("btnSwitchUser").addEventListener("click", () => {
+  currentUser = null;
+  document.getElementById("loginUserId").value = "";
   document.getElementById("loginPassword").value = "";
+  document.getElementById("loginError").textContent = "";
   document.getElementById("appShell").classList.add("hidden");
   document.getElementById("loginScreen").classList.remove("hidden");
-  populateLoginUsers();
 });
 
 function syncSelectors() {
@@ -1063,9 +1089,22 @@ document.getElementById("scanJobInput").addEventListener("change", () => {
   (job.sets || []).forEach(s => setSel.appendChild(new Option(s, s)));
 });
 
+function extractSetIndex(setTag) {
+  const m = String(setTag || "").match(/-(\d+)(?:\s*\(|$|-)/);
+  return m ? m[1] : null;
+}
+
+function getSetStageCompleted(jobNumber, opCode, setIndex) {
+  return state.logs
+    .filter(l => l.job_number === jobNumber && l.op_code === opCode && l.status !== "REVERTED" && (!setIndex || extractSetIndex(l.set_no) === setIndex))
+    .reduce((acc, l) => acc + Number(l.achieved_len || 0), 0);
+}
+
 document.getElementById("btnValidateScan").addEventListener("click", () => {
   const jn = document.getElementById("scanJobInput").value.trim();
   const opCode = document.getElementById("scanOpSelect").value;
+  const selectedSet = document.getElementById("scanSetSelect").value;
+  const setIdx = extractSetIndex(selectedSet);
   const banner = document.getElementById("scanGateBanner");
   const job = state.jobs.find(j => j.job_number === jn);
   if (!job) {
@@ -1083,6 +1122,7 @@ document.getElementById("btnValidateScan").addEventListener("click", () => {
   }
   const stage = job.route[idx];
   let avail = Number(job.planned_qty || 0);
+  let setNote = "";
   if (idx > 0) {
     const prev = job.route[idx - 1];
     const prevDone = getStageCompleted(jn, prev.op_code);
@@ -1094,11 +1134,21 @@ document.getElementById("btnValidateScan").addEventListener("click", () => {
     }
     const currDone = getStageCompleted(jn, opCode);
     avail = Math.max(0, prevDone - currDone);
+    if (setIdx) {
+      const prevSetDone = getSetStageCompleted(jn, prev.op_code, setIdx);
+      const currSetDone = getSetStageCompleted(jn, opCode, setIdx);
+      const setAvail = Math.max(0, prevSetDone - currSetDone);
+      if (prevSetDone <= 0) {
+        setNote = ` | Warning: Set-${setIdx} has 0 m scanned in Before-Stage (only scanned sets are available)`;
+      } else {
+        setNote = ` | Set-${setIdx} Before-Stage Available: ${fmtNum(setAvail)} m`;
+      }
+    }
   }
   lastValidatedContext = { job, stage, avail };
   document.getElementById("scanMatInput").value = stage.material || "";
   banner.className = "banner-box banner-ok";
-  banner.textContent = `GATE PASSED: ${stage.op_code} - ${stage.op_name} | Available from Before Stage: ${fmtNum(avail)} m`;
+  banner.textContent = `GATE PASSED: ${stage.op_code} - ${stage.op_name} | Total Before-Stage Available: ${fmtNum(avail)} m${setNote}`;
 });
 
 document.getElementById("btnSubmitProduction").addEventListener("click", () => {
@@ -1112,7 +1162,13 @@ document.getElementById("btnSubmitProduction").addEventListener("click", () => {
     alert("Enter positive Achieved Length or Scrap Length.");
     return;
   }
-  const { job, stage } = lastValidatedContext;
+  const { job, stage, avail } = lastValidatedContext;
+  const remarks = document.getElementById("scanRemarksInput").value.trim();
+  const routeIdx = (job.route || []).findIndex(r => r.op_code === stage.op_code);
+  if (routeIdx > 0 && (achieved + scrap) > (avail + 0.01) && !remarks) {
+    alert(`Blocked: Entered total (${(achieved + scrap).toFixed(2)} m) exceeds Before-Stage Available Stock (${avail.toFixed(2)} m). Only scanned sets in before-stage can advance unless Supervisor override remarks are entered.`);
+    return;
+  }
   const condScrapKg = calcConductorScrapKg(job, scrap);
   const logEntry = {
     log_id: state.nextLogId++,
@@ -1315,8 +1371,73 @@ function exportRowsToCsv(rows, filename) {
   URL.revokeObjectURL(url);
 }
 
+/* ROLE & MODULE ACCESS CONTROLLER */
+function applyRoleTabAccess() {
+  const role = (currentUser && currentUser.role) || "Operator";
+  const perms = (state.rolePermissions && state.rolePermissions[role]) || DEFAULT_ROLE_PERMISSIONS[role] || { home: true, scan: true, upload: false, reports: true, admin: false };
+  let firstAllowed = null;
+  MOBILE_TABS.forEach(t => {
+    const allowed = (t.key === "admin" && role === "Admin") ? true : !!perms[t.key];
+    const navBtn = document.querySelector(`.nav-btn[data-tab="${t.key}"]`);
+    if (navBtn) navBtn.style.display = allowed ? "flex" : "none";
+    document.querySelectorAll(`[data-req-tab="${t.key}"]`).forEach(el => {
+      el.style.display = allowed ? "" : "none";
+    });
+    if (allowed && !firstAllowed) firstAllowed = t.key;
+  });
+  const activeNav = document.querySelector(".nav-btn.active");
+  if (activeNav && activeNav.style.display === "none" && firstAllowed) {
+    openTab(firstAllowed);
+  }
+}
+
+function renderRolePermissionChecklist() {
+  const rSel = document.getElementById("admPermRoleSelect");
+  const box = document.getElementById("admPermChecklist");
+  if (!rSel || !box) return;
+  const rname = rSel.value || "Operator";
+  const perms = (state.rolePermissions && state.rolePermissions[rname]) || DEFAULT_ROLE_PERMISSIONS[rname] || { home: true, scan: true, upload: false, reports: true, admin: false };
+  box.innerHTML = MOBILE_TABS.map(t => {
+    const isLockedAdmin = (t.key === "admin" && rname === "Admin");
+    const checked = isLockedAdmin ? true : !!perms[t.key];
+    return `<label style="display:flex; align-items:center; gap:6px; font-size:12px; font-weight:700; background:#F8FAFC; border:1px solid #CBD5E1; border-radius:7px; padding:8px;">
+      <input type="checkbox" data-perm-tab="${t.key}" ${checked ? "checked" : ""} ${isLockedAdmin ? "disabled" : ""} />
+      <span>${t.title}</span>
+    </label>`;
+  }).join("");
+}
+
+document.getElementById("admPermRoleSelect").addEventListener("change", renderRolePermissionChecklist);
+
+document.getElementById("btnAdmAllowAllPerms").addEventListener("click", () => {
+  document.querySelectorAll("#admPermChecklist input[type=checkbox]").forEach(cb => { cb.checked = true; });
+});
+
+document.getElementById("btnAdmSavePerms").addEventListener("click", () => {
+  const rname = document.getElementById("admPermRoleSelect").value;
+  if (!rname) return;
+  state.rolePermissions = state.rolePermissions || {};
+  const obj = {};
+  document.querySelectorAll("#admPermChecklist input[type=checkbox]").forEach(cb => {
+    const k = cb.dataset.permTab;
+    obj[k] = (k === "admin" && rname === "Admin") ? true : cb.checked;
+  });
+  state.rolePermissions[rname] = obj;
+  saveState();
+  applyRoleTabAccess();
+  alert(`Updated module & tab access for role '${rname}'.`);
+});
+
 /* ADMIN MANAGEMENT */
 function renderAdminTables() {
+  const rSel = document.getElementById("admPermRoleSelect");
+  if (rSel) {
+    const prev = rSel.value;
+    rSel.innerHTML = "";
+    state.roles.forEach(r => rSel.appendChild(new Option(r.role_name, r.role_name)));
+    if (prev && state.roles.some(r => r.role_name === prev)) rSel.value = prev;
+    renderRolePermissionChecklist();
+  }
   document.getElementById("admPlantsTable").innerHTML = buildHtmlTable(
     state.plants.map(p => ({ Code: p.plant_code, Plant_Name: p.plant_name })), "No plants"
   );
@@ -1419,7 +1540,7 @@ document.getElementById("btnRefreshAll").addEventListener("click", refreshAll);
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("sw.js").catch(() => {});
 }
-populateLoginUsers();
+// Manual credential login initialized
 </script>
 </body>
 </html>
