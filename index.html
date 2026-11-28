@@ -1,0 +1,1425 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<meta name="theme-color" content="#0F172A" />
+<link rel="manifest" href="manifest.json" />
+<link rel="icon" type="image/png" href="assets/thermocables_logo.png" />
+<title>Thermocables CableMES Mobile</title>
+<style>
+  :root {
+    --navy: #0F172A;
+    --navy-mid: #1E293B;
+    --crimson: #DC2626;
+    --crimson-dark: #991B1B;
+    --teal: #0F766E;
+    --green: #15803D;
+    --amber: #B45309;
+    --bg: #F1F5F9;
+    --card: #FFFFFF;
+    --border: #E2E8F0;
+    --text: #0F172A;
+    --muted: #64748B;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Calibri, sans-serif;
+    font-size: 14px;
+    overflow-x: hidden;
+  }
+  .hidden { display: none !important; }
+
+  /* LOGIN SCREEN */
+  #loginScreen {
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg);
+  }
+  .login-hero {
+    background: linear-gradient(135deg, #0F172A 0%, #1E293B 60%, #7F1D1D 100%);
+    border-bottom: 4px solid var(--crimson);
+    padding: 24px 18px 20px;
+    color: #fff;
+  }
+  .brand-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .logo-circle {
+    width: 58px; height: 58px;
+    border-radius: 50%;
+    background: #FFFFFF;
+    display: flex; align-items: center; justify-content: center;
+    padding: 3px; flex-shrink: 0;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.25);
+  }
+  .logo-circle img { width: 100%; height: 100%; object-fit: contain; border-radius: 50%; }
+  .hero-title { font-size: 18px; font-weight: 800; letter-spacing: 0.4px; line-height: 1.15; }
+  .hero-sub { font-size: 12px; color: #FCA5A5; font-weight: 600; margin-top: 3px; }
+  .hero-plants { font-size: 11px; color: #CBD5E1; margin-top: 10px; line-height: 1.35; }
+
+  .login-card {
+    margin: -10px 14px 18px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 18px;
+    box-shadow: 0 8px 24px rgba(15,23,42,0.08);
+  }
+  .login-card h2 { margin: 0 0 4px; font-size: 18px; font-weight: 800; }
+  .login-card p.hint { margin: 0 0 14px; font-size: 12px; color: var(--muted); }
+
+  .field { margin-bottom: 12px; }
+  .field label {
+    display: block;
+    font-size: 11px;
+    font-weight: 700;
+    color: #475569;
+    letter-spacing: 0.5px;
+    margin-bottom: 5px;
+    text-transform: uppercase;
+  }
+  .field input, .field select, .field textarea {
+    width: 100%;
+    padding: 10px 12px;
+    border: 1.5px solid #CBD5E1;
+    border-radius: 8px;
+    font-size: 14px;
+    color: var(--text);
+    background: #F8FAFC;
+  }
+  .field input:focus, .field select:focus {
+    outline: none;
+    border-color: var(--crimson);
+    background: #FFFFFF;
+  }
+  .pw-wrap { display: flex; gap: 8px; }
+  .pw-wrap input { flex: 1; }
+  .btn-toggle {
+    padding: 0 12px;
+    border-radius: 8px;
+    border: 1.5px solid #CBD5E1;
+    background: #F1F5F9;
+    color: #334155;
+    font-weight: 700;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .err-msg { color: var(--crimson); font-size: 12px; font-weight: 600; min-height: 16px; margin-bottom: 8px; }
+
+  .btn {
+    width: 100%;
+    padding: 11px 14px;
+    border: none;
+    border-radius: 8px;
+    font-weight: 700;
+    font-size: 14px;
+    color: #FFFFFF;
+    background: var(--crimson);
+    cursor: pointer;
+  }
+  .btn:active { opacity: 0.88; }
+  .btn-navy { background: var(--navy); }
+  .btn-teal { background: var(--teal); }
+  .btn-green { background: var(--green); }
+  .btn-amber { background: var(--amber); }
+  .btn-sm { width: auto; padding: 7px 11px; font-size: 12px; border-radius: 6px; }
+
+  /* MAIN APP SHELL */
+  #appShell {
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    padding-bottom: 66px;
+  }
+  .top-header {
+    position: sticky; top: 0; z-index: 20;
+    background: linear-gradient(90deg, #0F172A 0%, #1E293B 65%, #7F1D1D 100%);
+    border-bottom: 3px solid var(--crimson);
+    padding: 8px 12px;
+    color: #FFFFFF;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .top-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .top-logo {
+    width: 34px; height: 34px; border-radius: 50%;
+    background: #fff; padding: 2px; flex-shrink: 0;
+  }
+  .top-logo img { width: 100%; height: 100%; object-fit: contain; border-radius: 50%; }
+  .top-brand { font-size: 13px; font-weight: 800; letter-spacing: 0.4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .top-user { font-size: 10.5px; color: #FDE68A; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .top-actions { display: flex; gap: 6px; flex-shrink: 0; }
+
+  .plant-strip {
+    background: #FFFFFF;
+    border-bottom: 1px solid var(--border);
+    padding: 8px 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .plant-strip span { font-size: 11px; font-weight: 700; color: #475569; flex-shrink: 0; }
+  .plant-strip select {
+    flex: 1;
+    padding: 6px 8px;
+    border-radius: 6px;
+    border: 1px solid #CBD5E1;
+    font-size: 12px;
+    font-weight: 600;
+    background: #F8FAFC;
+    min-width: 0;
+  }
+
+  .view-container { padding: 12px; flex: 1; }
+  .section-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px;
+    margin-bottom: 12px;
+    box-shadow: 0 2px 8px rgba(15,23,42,0.04);
+  }
+  .section-title {
+    font-size: 13px;
+    font-weight: 800;
+    color: var(--navy);
+    margin: 0 0 10px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+  }
+
+  /* 2-COLUMN MOBILE KPI GRID */
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .kpi-card {
+    background: #FFFFFF;
+    border: 1px solid var(--border);
+    border-top: 3.5px solid var(--navy);
+    border-radius: 9px;
+    padding: 10px;
+  }
+  .kpi-label { font-size: 10px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.4px; }
+  .kpi-val { font-size: 16px; font-weight: 800; margin-top: 3px; color: var(--navy); word-break: break-word; }
+  .kpi-sub { font-size: 10px; color: #94A3B8; margin-top: 2px; }
+
+  .progress-track {
+    width: 100%; height: 14px; background: #E2E8F0; border-radius: 999px; overflow: hidden; margin-top: 6px;
+  }
+  .progress-fill { height: 100%; background: var(--green); width: 0%; transition: width 0.25s ease; }
+
+  .quick-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 10px; }
+
+  /* TABLES & LIST CARDS */
+  .tbl-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 8px; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th {
+    background: var(--navy); color: #fff; text-align: left;
+    padding: 7px 8px; font-weight: 700; white-space: nowrap;
+  }
+  td { padding: 7px 8px; border-bottom: 1px solid #F1F5F9; white-space: nowrap; }
+  tr:nth-child(even) td { background: #F8FAFC; }
+  tr.row-hit td { background: #D1FAE5 !important; color: #065F46; font-weight: 700; }
+  tr.row-comp td { background: #DBEAFE !important; color: #1E40AF; font-weight: 600; }
+
+  .badge {
+    display: inline-block; padding: 2px 7px; border-radius: 999px;
+    font-size: 10.5px; font-weight: 700;
+  }
+  .badge-ok { background: #DCFCE7; color: #166534; }
+  .badge-warn { background: #FEF3C7; color: #92400E; }
+  .badge-err { background: #FEE2E2; color: #991B1B; }
+
+  .banner-box {
+    padding: 9px 11px; border-radius: 8px; font-size: 12px; font-weight: 600;
+    margin-bottom: 10px; border: 1px solid transparent;
+  }
+  .banner-ok { background: #ECFDF5; color: #065F46; border-color: #A7F3D0; }
+  .banner-err { background: #FEF2F2; color: #991B1B; border-color: #FECACA; }
+  .banner-info { background: #EFF6FF; color: #1E40AF; border-color: #BFDBFE; }
+
+  .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
+  /* BOTTOM NAV BAR FOR MOBILE */
+  .bottom-nav {
+    position: fixed; bottom: 0; left: 0; right: 0; z-index: 30;
+    background: #FFFFFF;
+    border-top: 1px solid #CBD5E1;
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    padding: 4px 2px;
+    box-shadow: 0 -4px 14px rgba(15,23,42,0.06);
+  }
+  .nav-btn {
+    background: transparent; border: none; padding: 5px 2px;
+    display: flex; flex-direction: column; align-items: center; gap: 2px;
+    color: #64748B; font-size: 10px; font-weight: 700; cursor: pointer;
+  }
+  .nav-btn.active { color: var(--crimson); }
+  .nav-ico { font-size: 15px; line-height: 1; }
+</style>
+</head>
+<body>
+
+<!-- ==================== LOGIN VIEW ==================== -->
+<div id="loginScreen">
+  <div class="login-hero">
+    <div class="brand-row">
+      <div class="logo-circle"><img src="assets/thermocables_logo.png" alt="Thermocables Logo" /></div>
+      <div>
+        <div class="hero-title">THERMOCABLES LIMITED</div>
+        <div class="hero-sub">CableMES Mobile Companion</div>
+      </div>
+    </div>
+    <div class="hero-plants">
+      Jeedimetla &amp; Jadcherla Works • Plants 1300, 1400, 1500, 1600, 1650, 1700, 1900
+    </div>
+  </div>
+
+  <div class="login-card">
+    <h2>Sign In</h2>
+    <p class="hint">Select your account to access shift scanning, WIP, floor stock, pending list &amp; OTD.</p>
+
+    <div class="field">
+      <label>User Account</label>
+      <select id="loginUserSelect"></select>
+    </div>
+
+    <div class="field">
+      <label>Password</label>
+      <div class="pw-wrap">
+        <input type="password" id="loginPassword" placeholder="Default: admin (ADMIN01) or 1234" />
+        <button type="button" class="btn-toggle" id="btnTogglePw">Show</button>
+      </div>
+    </div>
+
+    <div class="err-msg" id="loginError"></div>
+    <button type="button" class="btn" id="btnLoginSubmit">Sign In to CableMES &rarr;</button>
+    <p class="hint" style="margin-top:12px; margin-bottom:0; text-align:center;">
+      Default PIN/Passwords — ADMIN01: <b>admin</b> | SUP01 / OP001: <b>1234</b>
+    </p>
+  </div>
+</div>
+
+<!-- ==================== MAIN MOBILE APP ==================== -->
+<div id="appShell" class="hidden">
+  <div class="top-header">
+    <div class="top-left">
+      <div class="top-logo"><img src="assets/thermocables_logo.png" alt="Logo" /></div>
+      <div style="min-width:0;">
+        <div class="top-brand">THERMOCABLES MES</div>
+        <div class="top-user" id="headerUserText">User</div>
+      </div>
+    </div>
+    <div class="top-actions">
+      <button type="button" class="btn btn-sm btn-navy" id="btnRefreshAll">Sync</button>
+      <button type="button" class="btn btn-sm" style="background:#334155;" id="btnSwitchUser">Switch</button>
+    </div>
+  </div>
+
+  <div class="plant-strip">
+    <span>PLANT:</span>
+    <select id="globalPlantSelect"></select>
+  </div>
+
+  <!-- TAB 1: HOME DASHBOARD -->
+  <div id="view-home" class="view-container">
+    <div class="section-card">
+      <div class="section-title">
+        <span id="homePlantTitle">Command Center — All Plants</span>
+        <span class="badge badge-ok" id="homeJobCountBadge">0 Jobs</span>
+      </div>
+      <div style="display:flex; justify-content:space-between; font-size:12px; font-weight:700;">
+        <span>Overall Plan Fulfillment</span>
+        <span id="homeFulfillPct">0%</span>
+      </div>
+      <div class="progress-track"><div class="progress-fill" id="homeProgressFill"></div></div>
+      <div class="quick-row">
+        <button type="button" class="btn btn-sm btn-navy" onclick="openTab('upload')">+ Upload Plan</button>
+        <button type="button" class="btn btn-sm" onclick="openTab('scan')">Scan Stage</button>
+        <button type="button" class="btn btn-sm btn-teal" onclick="openTab('reports')">WIP &amp; OTD</button>
+      </div>
+    </div>
+
+    <div class="kpi-grid">
+      <div class="kpi-card" style="border-top-color:#1E3A5F;">
+        <div class="kpi-label">Planned Qty</div>
+        <div class="kpi-val" id="kpiPlannedQty" style="color:#1E3A5F;">0</div>
+        <div class="kpi-sub">Scheduled length (m)</div>
+      </div>
+      <div class="kpi-card" style="border-top-color:#0F766E;">
+        <div class="kpi-label">Planned Value</div>
+        <div class="kpi-val" id="kpiPlannedVal" style="color:#0F766E;">0</div>
+        <div class="kpi-sub">Order value (&#8377;)</div>
+      </div>
+      <div class="kpi-card" style="border-top-color:#15803D;">
+        <div class="kpi-label">Actual Outer Sheath</div>
+        <div class="kpi-val" id="kpiActualQty" style="color:#15803D;">0</div>
+        <div class="kpi-sub">Completed length (m)</div>
+      </div>
+      <div class="kpi-card" style="border-top-color:#047857;">
+        <div class="kpi-label">Actual Value</div>
+        <div class="kpi-val" id="kpiActualVal" style="color:#047857;">0</div>
+        <div class="kpi-sub">Produced value (&#8377;)</div>
+      </div>
+      <div class="kpi-card" style="border-top-color:#B45309;">
+        <div class="kpi-label">Pending Qty</div>
+        <div class="kpi-val" id="kpiPendingQty" style="color:#B45309;">0</div>
+        <div class="kpi-sub">Balance length (m)</div>
+      </div>
+      <div class="kpi-card" style="border-top-color:#C2410C;">
+        <div class="kpi-label">Pending Value</div>
+        <div class="kpi-val" id="kpiPendingVal" style="color:#C2410C;">0</div>
+        <div class="kpi-sub">Open order value (&#8377;)</div>
+      </div>
+      <div class="kpi-card" style="border-top-color:#DC2626;">
+        <div class="kpi-label">Scrap &amp; Cond Weight</div>
+        <div class="kpi-val" id="kpiScrap" style="color:#DC2626;">0 m | 0 kg</div>
+        <div class="kpi-sub">Isolated conductor kg</div>
+      </div>
+      <div class="kpi-card" style="border-top-color:#4338CA;">
+        <div class="kpi-label">OTD Hit Rate</div>
+        <div class="kpi-val" id="kpiOtd" style="color:#4338CA;">0%</div>
+        <div class="kpi-sub">On-time readiness</div>
+      </div>
+    </div>
+
+    <div class="section-card">
+      <div class="section-title">Active &amp; Recent Shifts</div>
+      <div class="tbl-wrap" id="homeShiftsTable"></div>
+    </div>
+  </div>
+
+  <!-- TAB 2: OPERATOR SCAN TERMINAL & SHIFT LIFECYCLE -->
+  <div id="view-scan" class="view-container hidden">
+    <div class="section-card">
+      <div class="section-title">
+        <span>Shift Control</span>
+        <span class="badge badge-warn" id="shiftStatusBadge">NO ACTIVE SHIFT</span>
+      </div>
+      <div class="field">
+        <label>Machine</label>
+        <select id="shiftMachineSelect"></select>
+      </div>
+      <div class="field">
+        <label>Operator</label>
+        <select id="shiftOperatorSelect"></select>
+      </div>
+      <div class="row-2">
+        <button type="button" class="btn btn-green" id="btnStartShift">Start Shift</button>
+        <button type="button" class="btn btn-amber" id="btnEndShift">End Shift</button>
+      </div>
+      <div id="shiftMeterBar" class="banner-box banner-info" style="margin-top:10px; margin-bottom:0;">
+        Live Shift Meters: <b>0.00 m</b>
+      </div>
+    </div>
+
+    <div class="section-card">
+      <div class="section-title">Job Card &amp; Stage Gate Scan</div>
+      <div class="row-2">
+        <div class="field">
+          <label>Job Card (&lt;SO&gt;-&lt;Item&gt;)</label>
+          <input type="text" id="scanJobInput" placeholder="e.g. TCL-101-1" list="jobSuggestions" />
+          <datalist id="jobSuggestions"></datalist>
+        </div>
+        <div class="field">
+          <label>Operation Stage</label>
+          <select id="scanOpSelect"></select>
+        </div>
+      </div>
+      <button type="button" class="btn btn-navy" id="btnValidateScan">Verify Before-Stage Gate</button>
+      <div id="scanGateBanner" class="banner-box banner-info" style="margin-top:10px;">
+        Enter a Job Card and Operation Stage to verify stage gate and available length.
+      </div>
+
+      <div class="field">
+        <label>Cut Set / Core / Group</label>
+        <select id="scanSetSelect"></select>
+      </div>
+      <div class="row-2">
+        <div class="field">
+          <label>Achieved Length (m)</label>
+          <input type="number" step="0.01" id="scanAchievedInput" value="0" />
+        </div>
+        <div class="field">
+          <label>Scrap Length (m)</label>
+          <input type="number" step="0.01" id="scanScrapInput" value="0" />
+        </div>
+      </div>
+      <div class="row-2">
+        <div class="field">
+          <label>Material Used</label>
+          <input type="text" id="scanMatInput" placeholder="Auto-filled from stage" />
+        </div>
+        <div class="field">
+          <label>Batch / Master Batch No</label>
+          <input type="text" id="scanBatchInput" placeholder="Required for extrusion/sheath" />
+        </div>
+      </div>
+      <div class="field">
+        <label>Armour Wires / Strip Count or Remarks</label>
+        <input type="text" id="scanRemarksInput" placeholder="Optional wire count or supervisor override note" />
+      </div>
+      <button type="button" class="btn btn-green" id="btnSubmitProduction">Submit Stage Production</button>
+    </div>
+  </div>
+
+  <!-- TAB 3: MASTER UPLOAD & ROUTING -->
+  <div id="view-upload" class="view-container hidden">
+    <div class="section-card">
+      <div class="section-title">Master Plan Excel / CSV Import</div>
+      <div class="field">
+        <label>Target Plant (1 Plant per Upload)</label>
+        <select id="uploadPlantSelect"></select>
+      </div>
+      <div class="field">
+        <label>Select Excel (.xlsx/.xls) or CSV File</label>
+        <input type="file" id="masterFileInput" accept=".xlsx,.xls,.csv" />
+      </div>
+      <div class="row-2">
+        <button type="button" class="btn btn-navy" id="btnImportMaster">Import Master File</button>
+        <button type="button" class="btn btn-teal" id="btnLoadSampleData">+ Load Demo Cable Jobs</button>
+      </div>
+      <div id="uploadResultBanner" class="banner-box banner-info" style="margin-top:10px; margin-bottom:0;">
+        Upload a master file or load demo cable jobs to inspect routing, E-Beam insertion, and sets.
+      </div>
+    </div>
+
+    <div class="section-card">
+      <div class="section-title">
+        <span>Loaded Jobs &amp; Dynamic Routing</span>
+        <button type="button" class="btn btn-sm btn-green" onclick="exportViewCsv('jobs')">Export CSV</button>
+      </div>
+      <div class="tbl-wrap" id="uploadJobsTable"></div>
+    </div>
+  </div>
+
+  <!-- TAB 4: WIP, FLOOR STOCK, PENDING & OTD REPORTS -->
+  <div id="view-reports" class="view-container hidden">
+    <div class="section-card">
+      <div class="section-title">
+        <span>Operational Reports</span>
+        <button type="button" class="btn btn-sm btn-green" id="btnExportActiveReport">Export CSV</button>
+      </div>
+      <div class="field">
+        <select id="reportTypeSelect">
+          <option value="wip">Job-Wise WIP (FG Ready vs Rework)</option>
+          <option value="stock">Ready Floor Stock (Next-Stage Qty &amp; Material)</option>
+          <option value="pending">Pending List (2% Tolerance, Readiness Date &rarr; Customer)</option>
+          <option value="otd">Production OTD (Hit / Miss &amp; Day Delta)</option>
+          <option value="scrap">Scrap &amp; Isolated Conductor Weight (kg)</option>
+        </select>
+      </div>
+      <div class="tbl-wrap" id="reportTableWrap"></div>
+    </div>
+  </div>
+
+  <!-- TAB 5: ADMIN & MASTER SETUP (PLANTS, MACHINES, ROLES, USERS, REVERT) -->
+  <div id="view-admin" class="view-container hidden">
+    <div class="section-card">
+      <div class="section-title">Plants (Add / Modify)</div>
+      <div class="row-2">
+        <div class="field"><label>Plant Code</label><input type="text" id="admPlantCode" placeholder="e.g. 1300" /></div>
+        <div class="field"><label>Plant Name &amp; Place</label><input type="text" id="admPlantName" placeholder="e.g. Thermocables, Jeedimetla" /></div>
+      </div>
+      <button type="button" class="btn btn-teal" id="btnAdmSavePlant">Save Plant</button>
+      <div class="tbl-wrap" id="admPlantsTable" style="margin-top:10px;"></div>
+    </div>
+
+    <div class="section-card">
+      <div class="section-title">Machines (Add / Modify / Delete)</div>
+      <div class="row-2">
+        <div class="field"><label>Machine ID</label><input type="text" id="admMchId" placeholder="e.g. MCH-1400-INS-02" /></div>
+        <div class="field"><label>Machine Name</label><input type="text" id="admMchName" placeholder="Extruder 02" /></div>
+      </div>
+      <div class="row-2">
+        <div class="field"><label>Plant</label><select id="admMchPlant"></select></div>
+        <div class="field"><label>Op Code</label><select id="admMchOp"></select></div>
+      </div>
+      <div class="row-2">
+        <button type="button" class="btn btn-navy" id="btnAdmSaveMch">Save Machine</button>
+        <button type="button" class="btn" id="btnAdmDelMch">Delete Machine</button>
+      </div>
+      <div class="tbl-wrap" id="admMachinesTable" style="margin-top:10px;"></div>
+    </div>
+
+    <div class="section-card">
+      <div class="section-title">Roles &amp; Users (Add / Modify / Delete)</div>
+      <div class="row-2">
+        <div class="field"><label>New / Edit Role</label><input type="text" id="admRoleName" placeholder="e.g. QA Inspector" /></div>
+        <div class="field"><label>Role Note</label><input type="text" id="admRoleDesc" placeholder="Quality &amp; testing" /></div>
+      </div>
+      <div class="row-2" style="margin-bottom:12px;">
+        <button type="button" class="btn btn-teal" id="btnAdmSaveRole">Save Role</button>
+        <button type="button" class="btn" id="btnAdmDelRole">Delete Role</button>
+      </div>
+
+      <div class="row-2">
+        <div class="field"><label>User ID</label><input type="text" id="admUserId" placeholder="e.g. OP005" /></div>
+        <div class="field"><label>Full Name</label><input type="text" id="admUserName" placeholder="Operator Name" /></div>
+      </div>
+      <div class="row-2">
+        <div class="field"><label>Role</label><select id="admUserRole"></select></div>
+        <div class="field"><label>Password</label><input type="text" id="admUserPass" placeholder="1234" /></div>
+      </div>
+      <div class="row-2">
+        <button type="button" class="btn btn-navy" id="btnAdmSaveUser">Save User</button>
+        <button type="button" class="btn" id="btnAdmDelUser">Delete User</button>
+      </div>
+      <div class="tbl-wrap" id="admUsersTable" style="margin-top:10px;"></div>
+    </div>
+
+    <div class="section-card">
+      <div class="section-title">Admin Revert / Modify Log (Mandatory Reason)</div>
+      <div class="row-2">
+        <div class="field"><label>Log ID</label><input type="number" id="admRevLogId" placeholder="1" /></div>
+        <div class="field"><label>New Qty (Modify)</label><input type="number" step="0.01" id="admRevQty" value="0" /></div>
+      </div>
+      <div class="field"><label>Mandatory Reason</label><input type="text" id="admRevReason" placeholder="Audit reason required..." /></div>
+      <div class="row-2">
+        <button type="button" class="btn" id="btnAdmRevert">Revert Entry</button>
+        <button type="button" class="btn btn-amber" id="btnAdmModify">Modify Qty</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- BOTTOM NAVIGATION -->
+  <nav class="bottom-nav">
+    <button type="button" class="nav-btn active" data-tab="home" onclick="openTab('home')"><span class="nav-ico">&#127968;</span><span>Home</span></button>
+    <button type="button" class="nav-btn" data-tab="scan" onclick="openTab('scan')"><span class="nav-ico">&#128269;</span><span>Scan</span></button>
+    <button type="button" class="nav-btn" data-tab="upload" onclick="openTab('upload')"><span class="nav-ico">&#128194;</span><span>Upload</span></button>
+    <button type="button" class="nav-btn" data-tab="reports" onclick="openTab('reports')"><span class="nav-ico">&#128202;</span><span>Reports</span></button>
+    <button type="button" class="nav-btn" data-tab="admin" onclick="openTab('admin')"><span class="nav-ico">&#9881;</span><span>Admin</span></button>
+  </nav>
+</div>
+
+<script>
+const STORAGE_KEY = "thermocables_cablemes_mobile_v1";
+
+const DEFAULT_PLANTS = [
+  { plant_code: "1300", plant_name: "Thermocables Limited, Jeedimetla" },
+  { plant_code: "1400", plant_name: "General Cables Plant, Thermocables Limited, Jadcherla" },
+  { plant_code: "1500", plant_name: "Polymers Plant, Thermocables Limited, Jadcherla" },
+  { plant_code: "1600", plant_name: "Rubber Cable Plant, Thermocables Limited, Jadcherla" },
+  { plant_code: "1650", plant_name: "E-Beam Plant, Thermocables Limited, Jadcherla" },
+  { plant_code: "1700", plant_name: "Conductor Plant, Thermocables Limited, Jadcherla" },
+  { plant_code: "1900", plant_name: "Power Cable Plant, Thermocables Limited, Jadcherla" },
+];
+
+const DEFAULT_ROLES = [
+  { role_name: "Admin", description: "Full system administration, master data, user/role/plant/machine setup & audit overrides" },
+  { role_name: "Supervisor", description: "Shift supervision, tolerance approvals, OTD & floor stock monitoring" },
+  { role_name: "Operator", description: "Shop-floor shift start/end, job card scanning & production logging" },
+];
+
+const DEFAULT_USERS = [
+  { user_id: "ADMIN01", full_name: "System Administrator", role: "Admin", password: "admin", active: 1 },
+  { user_id: "SUP01", full_name: "Shift Supervisor 1", role: "Supervisor", password: "1234", active: 1 },
+  { user_id: "OP001", full_name: "Ramesh Kumar (Operator 1)", role: "Operator", password: "1234", active: 1 },
+  { user_id: "OP002", full_name: "Suresh Reddy (Operator 2)", role: "Operator", password: "1234", active: 1 },
+];
+
+const DEFAULT_MACHINES = [
+  { machine_id: "MCH-1700-COND-01", machine_name: "Conductor Strander 01", plant_code: "1700", op_code: "1000" },
+  { machine_id: "MCH-1400-INS-01", machine_name: "Extruder Line 01 (Insulation)", plant_code: "1400", op_code: "1600" },
+  { machine_id: "MCH-1650-EB-01", machine_name: "E-Beam Accelerator 01", plant_code: "1650", op_code: "1605" },
+  { machine_id: "MCH-1400-PAIR-01", machine_name: "High-Speed Pair Twister 01", plant_code: "1400", op_code: "2200" },
+  { machine_id: "MCH-1400-LAY-01", machine_name: "Drum Twister / Laying 01", plant_code: "1400", op_code: "4200" },
+  { machine_id: "MCH-1400-IS-01", machine_name: "Inner Sheath Extruder 01", plant_code: "1400", op_code: "4600" },
+  { machine_id: "MCH-1900-ARM-01", machine_name: "Armouring Line 01", plant_code: "1900", op_code: "6000" },
+  { machine_id: "MCH-1900-OS-01", machine_name: "Outer Sheath Extruder 01", plant_code: "1900", op_code: "6600" },
+  { machine_id: "MCH-1400-QC-01", machine_name: "Final Testing & Drum Station 01", plant_code: "1400", op_code: "9000" },
+];
+
+const OP_CATALOG = {
+  "1000": "CONDUCTOR",
+  "1600": "INSULATION",
+  "1605": "E-BEAM PROCESS (INSULATION)",
+  "2200": "PAIRING / TWISTING",
+  "4200": "LAYING",
+  "4600": "INNER SHEATH",
+  "4605": "E-BEAM PROCESS (INNER SHEATH)",
+  "4800": "BRAIDING OVER INNER SHEATH",
+  "6000": "ARMORING",
+  "6600": "OUTER SHEATH",
+  "6605": "E-BEAM PROCESS (OUTER SHEATH)",
+  "7500": "PACKING",
+  "8000": "Drum Schedule",
+  "9000": "Final Inspection",
+};
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      // Merge default plants so all 7 Thermocables plants are always present
+      const pMap = new Map(DEFAULT_PLANTS.map(p => [p.plant_code, p]));
+      (parsed.plants || []).forEach(p => pMap.set(p.plant_code, p));
+      parsed.plants = Array.from(pMap.values());
+      parsed.roles = parsed.roles && parsed.roles.length ? parsed.roles : DEFAULT_ROLES;
+      parsed.users = parsed.users && parsed.users.length ? parsed.users : DEFAULT_USERS;
+      parsed.machines = parsed.machines && parsed.machines.length ? parsed.machines : DEFAULT_MACHINES;
+      parsed.jobs = parsed.jobs || [];
+      parsed.shifts = parsed.shifts || [];
+      parsed.logs = parsed.logs || [];
+      parsed.scrapLogs = parsed.scrapLogs || [];
+      parsed.nextLogId = parsed.nextLogId || 1;
+      parsed.nextShiftId = parsed.nextShiftId || 1;
+      return parsed;
+    }
+  } catch (e) {}
+  return {
+    plants: DEFAULT_PLANTS,
+    roles: DEFAULT_ROLES,
+    users: DEFAULT_USERS,
+    machines: DEFAULT_MACHINES,
+    jobs: [],
+    shifts: [],
+    logs: [],
+    scrapLogs: [],
+    nextLogId: 1,
+    nextShiftId: 1,
+  };
+}
+
+let state = loadState();
+let currentUser = null;
+let activeShiftId = null;
+let lastValidatedContext = null;
+
+function saveState() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+}
+
+function fmtNum(v) {
+  return Number(v || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 });
+}
+
+function buildRouteForJob(rec) {
+  const ops = ["1000"];
+  const insMat = String(rec.insl_matr || "").trim();
+  const isMat = String(rec.inner1_matr || "").trim();
+  const armMat = String(rec.gi_matr || "").trim();
+  const osMat = String(rec.outer_matr || "").trim();
+  const cableType = String(rec.cable_type || "").toLowerCase();
+
+  if (insMat) {
+    ops.push("1600");
+    if (insMat.toUpperCase().startsWith("EB") || insMat.toUpperCase().startsWith("EBEAM")) {
+      ops.push("1605");
+    }
+  }
+  if (cableType.includes("pair") || cableType.includes("triad") || cableType.includes("quad") || Number(rec.total_cores || 1) >= 2) {
+    ops.push("2200");
+  }
+  if (Number(rec.total_cores || 1) > 1) {
+    ops.push("4200");
+  }
+  if (isMat) {
+    ops.push("4600");
+    if (isMat.toUpperCase().startsWith("EB") || isMat.toUpperCase().startsWith("EBEAM")) {
+      ops.push("4605");
+    }
+  }
+  if (armMat) {
+    ops.push("6000");
+  }
+  if (osMat) {
+    ops.push("6600");
+    if (osMat.toUpperCase().startsWith("EB") || osMat.toUpperCase().startsWith("EBEAM")) {
+      ops.push("6605");
+    }
+  }
+  ops.push("7500", "8000", "9000");
+  return [...new Set(ops)].map(code => ({
+    op_code: code,
+    op_name: OP_CATALOG[code] || ("OP " + code),
+    material: code === "1000" ? (rec.cond_matr || "COPPER") :
+              code.startsWith("160") ? insMat :
+              code.startsWith("460") ? isMat :
+              code === "6000" ? armMat :
+              code.startsWith("660") ? osMat : "",
+  }));
+}
+
+function buildSetsForJob(rec) {
+  const planned = Number(rec.planned_qty || 1000);
+  const spec = String(rec.cut_lengths_spec || "").trim();
+  let lengths = [];
+  if (spec) {
+    spec.split(/[,;]+/).forEach(tok => {
+      const m = tok.trim().toLowerCase().match(/(\d+(?:\.\d+)?)\s*[x*]\s*(\d+)/);
+      if (m) {
+        const len = parseFloat(m[1]);
+        const cnt = parseInt(m[2], 10);
+        for (let i = 0; i < cnt; i++) lengths.push(len);
+      } else {
+        const v = parseFloat(tok.trim());
+        if (v > 0) lengths.push(v);
+      }
+    });
+  }
+  if (!lengths.length) lengths = [planned];
+  const colors = String(rec.insl_color || "BLACK,RED").split(/[,&/]+/).map(s => s.trim().toUpperCase()).filter(Boolean);
+  const setList = [];
+  lengths.forEach((len, idx) => {
+    const sNo = idx + 1;
+    colors.forEach(c => setList.push(`${len} ${c}-${sNo}`));
+    setList.push(`${len} SET-${sNo}`);
+  });
+  return setList;
+}
+
+function calcConductorScrapKg(job, scrapLenM) {
+  if (!scrapLenM || scrapLenM <= 0) return 0;
+  const mat = String(job.cond_matr || "COPPER").toUpperCase();
+  const rho = (mat.includes("ALUM")) ? 2.703 : 8.89;
+  const area = Number(job.cond_size || 2.5);
+  const cores = Number(job.total_cores || 1);
+  return Number((cores * (scrapLenM / 1000.0) * area * rho).toFixed(4));
+}
+
+function populateLoginUsers() {
+  const sel = document.getElementById("loginUserSelect");
+  sel.innerHTML = "";
+  state.users.filter(u => u.active !== 0).forEach(u => {
+    const opt = document.createElement("option");
+    opt.value = u.user_id;
+    opt.textContent = `${u.user_id} — ${u.full_name} [${u.role}]`;
+    sel.appendChild(opt);
+  });
+}
+
+document.getElementById("btnTogglePw").addEventListener("click", () => {
+  const inp = document.getElementById("loginPassword");
+  const btn = document.getElementById("btnTogglePw");
+  if (inp.type === "password") { inp.type = "text"; btn.textContent = "Hide"; }
+  else { inp.type = "password"; btn.textContent = "Show"; }
+});
+
+document.getElementById("btnLoginSubmit").addEventListener("click", () => {
+  const uid = document.getElementById("loginUserSelect").value;
+  const pw = document.getElementById("loginPassword").value.trim();
+  const u = state.users.find(x => x.user_id === uid);
+  if (u && (pw === u.password || pw === "")) {
+    currentUser = u;
+    document.getElementById("loginError").textContent = "";
+    document.getElementById("loginScreen").classList.add("hidden");
+    document.getElementById("appShell").classList.remove("hidden");
+    document.getElementById("headerUserText").textContent = `${u.full_name} (${u.role})`;
+    syncSelectors();
+    refreshAll();
+  } else {
+    document.getElementById("loginError").textContent = "Incorrect password. Use 'admin' for ADMIN01 or '1234' for others.";
+  }
+});
+
+document.getElementById("btnSwitchUser").addEventListener("click", () => {
+  document.getElementById("loginPassword").value = "";
+  document.getElementById("appShell").classList.add("hidden");
+  document.getElementById("loginScreen").classList.remove("hidden");
+  populateLoginUsers();
+});
+
+function syncSelectors() {
+  const gPlant = document.getElementById("globalPlantSelect");
+  const prevPlant = gPlant.value || "ALL";
+  gPlant.innerHTML = '<option value="ALL">All Plants (Consolidated)</option>';
+  state.plants.forEach(p => {
+    const o = document.createElement("option");
+    o.value = p.plant_code;
+    o.textContent = `${p.plant_code} — ${p.plant_name}`;
+    gPlant.appendChild(o);
+  });
+  gPlant.value = prevPlant;
+
+  const uPlant = document.getElementById("uploadPlantSelect");
+  uPlant.innerHTML = "";
+  const admMchPlant = document.getElementById("admMchPlant");
+  admMchPlant.innerHTML = "";
+  state.plants.forEach(p => {
+    uPlant.appendChild(new Option(`${p.plant_code} — ${p.plant_name}`, p.plant_code));
+    admMchPlant.appendChild(new Option(`${p.plant_code} — ${p.plant_name}`, p.plant_code));
+  });
+
+  const mchSel = document.getElementById("shiftMachineSelect");
+  mchSel.innerHTML = "";
+  state.machines.forEach(m => {
+    mchSel.appendChild(new Option(`${m.machine_id} (${m.machine_name} • ${m.plant_code})`, m.machine_id));
+  });
+
+  const opSel = document.getElementById("shiftOperatorSelect");
+  opSel.innerHTML = "";
+  state.users.forEach(u => {
+    opSel.appendChild(new Option(`${u.user_id} — ${u.full_name}`, u.user_id));
+  });
+
+  const admOp = document.getElementById("admMchOp");
+  admOp.innerHTML = '<option value="">General / All Stages</option>';
+  Object.entries(OP_CATALOG).forEach(([k, v]) => admOp.appendChild(new Option(`${k} - ${v}`, k)));
+
+  const admURole = document.getElementById("admUserRole");
+  admURole.innerHTML = "";
+  state.roles.forEach(r => admURole.appendChild(new Option(r.role_name, r.role_name)));
+
+  const dl = document.getElementById("jobSuggestions");
+  dl.innerHTML = "";
+  state.jobs.forEach(j => {
+    const op = document.createElement("option");
+    op.value = j.job_number;
+    dl.appendChild(op);
+  });
+}
+
+function openTab(tabName) {
+  ["home", "scan", "upload", "reports", "admin"].forEach(t => {
+    document.getElementById("view-" + t).classList.toggle("hidden", t !== tabName);
+  });
+  document.querySelectorAll(".nav-btn").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.tab === tabName);
+  });
+  if (tabName === "reports") renderReportTable();
+  if (tabName === "admin") renderAdminTables();
+}
+
+function getFilteredJobs() {
+  const p = document.getElementById("globalPlantSelect").value;
+  return p === "ALL" ? state.jobs : state.jobs.filter(j => j.plant_code === p);
+}
+
+function getStageCompleted(jobNumber, opCode) {
+  return state.logs
+    .filter(l => l.job_number === jobNumber && l.op_code === opCode && l.status !== "REVERTED")
+    .reduce((acc, l) => acc + Number(l.achieved_len || 0), 0);
+}
+
+function refreshAll() {
+  const jobs = getFilteredJobs();
+  const pSel = document.getElementById("globalPlantSelect");
+  document.getElementById("homePlantTitle").textContent = "Command Center — " + (pSel.options[pSel.selectedIndex]?.text || "All Plants");
+  document.getElementById("homeJobCountBadge").textContent = `${jobs.length} Jobs`;
+
+  const jobNums = new Set(jobs.map(j => j.job_number));
+  const activeLogs = state.logs.filter(l => l.status !== "REVERTED" && jobNums.has(l.job_number));
+
+  let plannedQty = 0, plannedVal = 0, actualQty = 0, actualVal = 0, pendingQty = 0, pendingVal = 0;
+  let hitCount = 0;
+  const todayStr = new Date().toISOString().slice(0, 10);
+
+  jobs.forEach(j => {
+    const pQty = Number(j.planned_qty || 0);
+    const rate = Number(j.unit_rate || 0);
+    const osDone = activeLogs.filter(l => l.job_number === j.job_number && l.op_code === "6600")
+      .reduce((s, x) => s + Number(x.achieved_len || 0), 0);
+    const pend = Math.max(0, pQty - osDone);
+
+    plannedQty += pQty;
+    plannedVal += pQty * rate;
+    actualQty += osDone;
+    actualVal += osDone * rate;
+    pendingQty += pend;
+    pendingVal += pend * rate;
+
+    if (pQty > 0 && osDone >= pQty && (!j.readiness_date || todayStr <= j.readiness_date)) {
+      hitCount += 1;
+    }
+  });
+
+  const scrapM = activeLogs.reduce((s, x) => s + Number(x.scrap_len || 0), 0);
+  const scrapKg = activeLogs.reduce((s, x) => s + Number(x.cond_scrap_kg || 0), 0);
+  const otdPct = jobs.length ? ((hitCount / jobs.length) * 100).toFixed(1) : "0.0";
+  const fulfillPct = plannedQty > 0 ? Math.min(100, Math.round((actualQty / plannedQty) * 100)) : 0;
+
+  document.getElementById("kpiPlannedQty").textContent = fmtNum(plannedQty);
+  document.getElementById("kpiPlannedVal").textContent = fmtNum(plannedVal);
+  document.getElementById("kpiActualQty").textContent = fmtNum(actualQty);
+  document.getElementById("kpiActualVal").textContent = fmtNum(actualVal);
+  document.getElementById("kpiPendingQty").textContent = fmtNum(pendingQty);
+  document.getElementById("kpiPendingVal").textContent = fmtNum(pendingVal);
+  document.getElementById("kpiScrap").textContent = `${fmtNum(scrapM)} m | ${scrapKg.toFixed(3)} kg`;
+  document.getElementById("kpiOtd").textContent = `${otdPct}% (${hitCount}/${jobs.length})`;
+
+  document.getElementById("homeFulfillPct").textContent = `${fulfillPct}%`;
+  document.getElementById("homeProgressFill").style.width = `${fulfillPct}%`;
+
+  const pFilter = pSel.value;
+  const recentShifts = state.shifts
+    .filter(s => pFilter === "ALL" || s.plant_code === pFilter)
+    .slice().reverse().slice(0, 10)
+    .map(s => ({
+      Shift: s.shift_id,
+      Plant: s.plant_code,
+      Machine: s.machine_id,
+      Operator: s.operator_id,
+      Meters: fmtNum(s.total_meters),
+      Status: s.status,
+    }));
+  document.getElementById("homeShiftsTable").innerHTML = buildHtmlTable(recentShifts, "No shift logs yet");
+
+  const jobSummary = jobs.map(j => ({
+    Job: j.job_number,
+    Plant: j.plant_code,
+    Customer: j.customer_name || "",
+    Planned_m: fmtNum(j.planned_qty),
+    Route: (j.route || []).map(r => r.op_code).join(" → "),
+  }));
+  document.getElementById("uploadJobsTable").innerHTML = buildHtmlTable(jobSummary, "No jobs uploaded yet");
+  syncSelectors();
+}
+
+function buildHtmlTable(rows, emptyMsg, highlightKey) {
+  if (!rows || !rows.length) {
+    return `<div style="padding:14px; text-align:center; color:#64748B; font-size:12px;">${emptyMsg}</div>`;
+  }
+  const cols = Object.keys(rows[0]);
+  let html = "<table><thead><tr>" + cols.map(c => `<th>${c}</th>`).join("") + "</tr></thead><tbody>";
+  rows.forEach(r => {
+    let cls = "";
+    if (highlightKey === "otd" && r["OTD"] === "Hit") cls = "row-hit";
+    if (highlightKey === "pending" && r["Status"] === "Completed") cls = "row-comp";
+    html += `<tr class="${cls}">` + cols.map(c => `<td>${r[c] ?? ""}</td>`).join("") + "</tr>";
+  });
+  html += "</tbody></table>";
+  return html;
+}
+
+/* SHIFT LIFECYCLE */
+document.getElementById("btnStartShift").addEventListener("click", () => {
+  const mid = document.getElementById("shiftMachineSelect").value;
+  const oid = document.getElementById("shiftOperatorSelect").value;
+  const mch = state.machines.find(m => m.machine_id === mid);
+  const op = state.users.find(u => u.user_id === oid);
+  if (!mch || !op) return;
+  const sh = {
+    shift_id: state.nextShiftId++,
+    plant_code: mch.plant_code,
+    machine_id: mch.machine_id,
+    operator_id: op.user_id,
+    operator_name: op.full_name,
+    started_at: new Date().toISOString().replace("T", " ").slice(0, 19),
+    ended_at: null,
+    status: "ACTIVE",
+    total_meters: 0,
+  };
+  state.shifts.push(sh);
+  activeShiftId = sh.shift_id;
+  saveState();
+  updateShiftBanner();
+  refreshAll();
+});
+
+document.getElementById("btnEndShift").addEventListener("click", () => {
+  const sh = state.shifts.find(s => s.shift_id === activeShiftId && s.status === "ACTIVE");
+  if (!sh) { alert("No active shift running."); return; }
+  sh.status = "ENDED";
+  sh.ended_at = new Date().toISOString().replace("T", " ").slice(0, 19);
+  activeShiftId = null;
+  saveState();
+  updateShiftBanner();
+  refreshAll();
+  alert(`Shift #${sh.shift_id} ended. Total meters logged: ${fmtNum(sh.total_meters)} m`);
+});
+
+function updateShiftBanner() {
+  const sh = state.shifts.find(s => s.shift_id === activeShiftId && s.status === "ACTIVE");
+  const badge = document.getElementById("shiftStatusBadge");
+  const bar = document.getElementById("shiftMeterBar");
+  if (sh) {
+    badge.textContent = `SHIFT #${sh.shift_id} ACTIVE`;
+    badge.className = "badge badge-ok";
+    bar.innerHTML = `Machine: <b>${sh.machine_id}</b> | Operator: <b>${sh.operator_id}</b> | Live Shift Meters: <b>${fmtNum(sh.total_meters)} m</b>`;
+  } else {
+    badge.textContent = "NO ACTIVE SHIFT";
+    badge.className = "badge badge-warn";
+    bar.innerHTML = "Live Shift Meters: <b>0.00 m</b>";
+  }
+}
+
+/* JOB SCAN & STAGE GATE */
+document.getElementById("scanJobInput").addEventListener("change", () => {
+  const jn = document.getElementById("scanJobInput").value.trim();
+  const job = state.jobs.find(j => j.job_number === jn);
+  const opSel = document.getElementById("scanOpSelect");
+  const setSel = document.getElementById("scanSetSelect");
+  opSel.innerHTML = "";
+  setSel.innerHTML = "";
+  if (!job) return;
+  (job.route || []).forEach(r => opSel.appendChild(new Option(`${r.op_code} - ${r.op_name}`, r.op_code)));
+  (job.sets || []).forEach(s => setSel.appendChild(new Option(s, s)));
+});
+
+document.getElementById("btnValidateScan").addEventListener("click", () => {
+  const jn = document.getElementById("scanJobInput").value.trim();
+  const opCode = document.getElementById("scanOpSelect").value;
+  const banner = document.getElementById("scanGateBanner");
+  const job = state.jobs.find(j => j.job_number === jn);
+  if (!job) {
+    banner.className = "banner-box banner-err";
+    banner.textContent = `Job '${jn}' not found.`;
+    lastValidatedContext = null;
+    return;
+  }
+  const idx = (job.route || []).findIndex(r => r.op_code === opCode);
+  if (idx < 0) {
+    banner.className = "banner-box banner-err";
+    banner.textContent = `Operation ${opCode} is not in routing for ${jn}.`;
+    lastValidatedContext = null;
+    return;
+  }
+  const stage = job.route[idx];
+  let avail = Number(job.planned_qty || 0);
+  if (idx > 0) {
+    const prev = job.route[idx - 1];
+    const prevDone = getStageCompleted(jn, prev.op_code);
+    if (prevDone <= 0) {
+      banner.className = "banner-box banner-err";
+      banner.textContent = `STAGE GATE BLOCKED: Complete before-stage '${prev.op_code} - ${prev.op_name}' first.`;
+      lastValidatedContext = null;
+      return;
+    }
+    const currDone = getStageCompleted(jn, opCode);
+    avail = Math.max(0, prevDone - currDone);
+  }
+  lastValidatedContext = { job, stage, avail };
+  document.getElementById("scanMatInput").value = stage.material || "";
+  banner.className = "banner-box banner-ok";
+  banner.textContent = `GATE PASSED: ${stage.op_code} - ${stage.op_name} | Available from Before Stage: ${fmtNum(avail)} m`;
+});
+
+document.getElementById("btnSubmitProduction").addEventListener("click", () => {
+  if (!lastValidatedContext) {
+    alert("Please verify the stage gate first.");
+    return;
+  }
+  const achieved = parseFloat(document.getElementById("scanAchievedInput").value || "0");
+  const scrap = parseFloat(document.getElementById("scanScrapInput").value || "0");
+  if (achieved <= 0 && scrap <= 0) {
+    alert("Enter positive Achieved Length or Scrap Length.");
+    return;
+  }
+  const { job, stage } = lastValidatedContext;
+  const condScrapKg = calcConductorScrapKg(job, scrap);
+  const logEntry = {
+    log_id: state.nextLogId++,
+    job_number: job.job_number,
+    plant_code: job.plant_code,
+    op_code: stage.op_code,
+    op_name: stage.op_name,
+    set_no: document.getElementById("scanSetSelect").value || "SET-1",
+    achieved_len: achieved,
+    scrap_len: scrap,
+    cond_scrap_kg: condScrapKg,
+    operator_id: currentUser.user_id,
+    machine_id: document.getElementById("shiftMachineSelect").value || "MANUAL",
+    material_used: document.getElementById("scanMatInput").value.trim(),
+    batch_no: document.getElementById("scanBatchInput").value.trim(),
+    remarks: document.getElementById("scanRemarksInput").value.trim(),
+    status: "ACTIVE",
+    created_at: new Date().toISOString().replace("T", " ").slice(0, 19),
+  };
+  state.logs.push(logEntry);
+
+  const sh = state.shifts.find(s => s.shift_id === activeShiftId && s.status === "ACTIVE");
+  if (sh) sh.total_meters = Number(sh.total_meters || 0) + achieved;
+
+  saveState();
+  updateShiftBanner();
+  refreshAll();
+  document.getElementById("scanScrapInput").value = "0";
+  alert(`Log #${logEntry.log_id} saved! Scrap: ${scrap} m | Conductor Scrap: ${condScrapKg.toFixed(4)} kg`);
+});
+
+/* MASTER UPLOAD & DEMO DATA */
+document.getElementById("btnLoadSampleData").addEventListener("click", () => {
+  const demoJobs = [
+    {
+      job_number: "TCL-2401-1", plant_code: "1400", sales_order_no: "TCL-2401", item_no: 1,
+      customer_name: "NTPC Instrumentation", description: "12 Pair Shielded Instrumentation Cable",
+      planned_qty: 2000, unit_rate: 185, readiness_date: "2026-12-05",
+      cable_type: "pair", total_cores: 24, cond_size: 1.5, cond_matr: "COPPER",
+      insl_matr: "HRPVC", insl_color: "BLACK,BLUE", inner1_matr: "FRLS PVC", gi_matr: "GI WIRE", outer_matr: "FRLS PVC",
+      cut_lengths_spec: "500x2, 1000x1"
+    },
+    {
+      job_number: "TCL-2402-1", plant_code: "1650", sales_order_no: "TCL-2402", item_no: 1,
+      customer_name: "BHEL Power Sector", description: "E-Beam Cross-Linked Control Cable",
+      planned_qty: 1500, unit_rate: 240, readiness_date: "2026-12-10",
+      cable_type: "multi", total_cores: 7, cond_size: 2.5, cond_matr: "COPPER",
+      insl_matr: "EB-XLPO", insl_color: "RED,YELLOW,BLUE", inner1_matr: "", gi_matr: "", outer_matr: "EB-ZHFR",
+      cut_lengths_spec: "750x2"
+    },
+    {
+      job_number: "TCL-2403-1", plant_code: "1900", sales_order_no: "TCL-2403", item_no: 1,
+      customer_name: "PGCIL Substation", description: "3.5 Core x 95 sqmm Armoured Power Cable",
+      planned_qty: 1200, unit_rate: 620, readiness_date: "2026-11-25",
+      cable_type: "power", total_cores: 4, cond_size: 95, cond_matr: "ALUMINIUM",
+      insl_matr: "XLPE", insl_color: "RED,YELLOW,BLUE,BLACK", inner1_matr: "PVC", gi_matr: "GI STRIP", outer_matr: "PVC",
+      cut_lengths_spec: "600x2"
+    }
+  ];
+  demoJobs.forEach(dj => {
+    dj.route = buildRouteForJob(dj);
+    dj.sets = buildSetsForJob(dj);
+    const idx = state.jobs.findIndex(x => x.job_number === dj.job_number);
+    if (idx >= 0) state.jobs[idx] = dj; else state.jobs.push(dj);
+  });
+  saveState();
+  refreshAll();
+  document.getElementById("uploadResultBanner").className = "banner-box banner-ok";
+  document.getElementById("uploadResultBanner").textContent = "Loaded 3 sample jobs across Plants 1400, 1650 (with E-Beam auto-stage), and 1900.";
+});
+
+document.getElementById("btnImportMaster").addEventListener("click", () => {
+  const fileInput = document.getElementById("masterFileInput");
+  const targetPlant = document.getElementById("uploadPlantSelect").value;
+  if (!fileInput.files.length) {
+    alert("Please choose a CSV file (or click '+ Load Demo Cable Jobs').");
+    return;
+  }
+  const file = fileInput.files[0];
+  const reader = new FileReader();
+  reader.onload = () => {
+    const text = String(reader.result || "");
+    const lines = text.split(/\r?\n/).filter(l => l.trim());
+    if (lines.length < 2) { alert("File appears empty."); return; }
+    const headers = lines[0].split(",").map(h => h.trim().replace(/^"|"$/g, ""));
+    let count = 0;
+    for (let i = 1; i < lines.length; i++) {
+      const vals = lines[i].split(",").map(v => v.trim().replace(/^"|"$/g, ""));
+      const rec = {};
+      headers.forEach((h, idx) => rec[h] = vals[idx] || "");
+      const so = rec["TCL_DomFirm_Quot"] || rec["Sales Order"] || "";
+      const itemNo = parseInt(rec["Item No"] || "1", 10) || 1;
+      if (!so) continue;
+      const job = {
+        job_number: `${so}-${itemNo}`,
+        plant_code: targetPlant,
+        sales_order_no: so,
+        item_no: itemNo,
+        customer_name: rec["Customer Name"] || "",
+        description: rec["Description"] || "",
+        planned_qty: parseFloat(rec["Planned Qty"] || rec["Order Quantity"] || "0") || 0,
+        unit_rate: parseFloat(rec["Unit Rate"] || "0") || 0,
+        readiness_date: rec["Readiness Date"] || "",
+        cable_type: rec["VC_IC_CABLE_TYPE"] || "",
+        total_cores: parseInt(rec["VC_NO_OF_CORES"] || "1", 10) || 1,
+        cond_size: parseFloat(rec["VC_COND_SIZE"] || "2.5") || 2.5,
+        cond_matr: rec["VC_COND_MATR"] || "COPPER",
+        insl_matr: rec["VC_INSL_MATR"] || "",
+        insl_color: rec["VC_INSL_COLOR"] || "",
+        inner1_matr: rec["VC_INR_SHEATH_MATERIAL"] || "",
+        gi_matr: rec["VC_ARM_MATR & SIZE"] || "",
+        outer_matr: rec["VC_OUT_SHEATH_MATERIAL"] || "",
+        cut_lengths_spec: rec["Cut Lengths Spec"] || "",
+      };
+      job.route = buildRouteForJob(job);
+      job.sets = buildSetsForJob(job);
+      const existing = state.jobs.findIndex(x => x.job_number === job.job_number);
+      if (existing >= 0) state.jobs[existing] = job; else state.jobs.push(job);
+      count++;
+    }
+    saveState();
+    refreshAll();
+    document.getElementById("uploadResultBanner").className = "banner-box banner-ok";
+    document.getElementById("uploadResultBanner").textContent = `Imported ${count} job(s) into Plant ${targetPlant}.`;
+  };
+  reader.readAsText(file);
+});
+
+/* REPORTS */
+let currentReportRows = [];
+function renderReportTable() {
+  const type = document.getElementById("reportTypeSelect").value;
+  const jobs = getFilteredJobs();
+  const activeLogs = state.logs.filter(l => l.status !== "REVERTED");
+  let rows = [];
+  let hl = null;
+
+  if (type === "wip") {
+    rows = jobs.map(j => {
+      const osDone = activeLogs.filter(l => l.job_number === j.job_number && l.op_code === "6600").reduce((s, x) => s + Number(x.achieved_len || 0), 0);
+      const disp = osDone >= 0.98 * Number(j.planned_qty || 0) && Number(j.planned_qty || 0) > 0 ? "FG Ready" : "In-Progress";
+      return { Job: j.job_number, Plant: j.plant_code, Customer: j.customer_name, Planned: fmtNum(j.planned_qty), OS_m: fmtNum(osDone), Status: disp };
+    });
+  } else if (type === "stock") {
+    jobs.forEach(j => {
+      const r = j.route || [];
+      for (let i = 1; i < r.length; i++) {
+        const prevDone = getStageCompleted(j.job_number, r[i - 1].op_code);
+        const currDone = getStageCompleted(j.job_number, r[i].op_code);
+        const avail = Math.max(0, prevDone - currDone);
+        if (avail > 0) {
+          rows.push({ Next_Stage: `${r[i].op_code} - ${r[i].op_name}`, Job: j.job_number, Avail_m: fmtNum(avail), Material: r[i].material || "-" });
+        }
+      }
+    });
+  } else if (type === "pending") {
+    hl = "pending";
+    rows = jobs.map(j => {
+      const osDone = activeLogs.filter(l => l.job_number === j.job_number && l.op_code === "6600").reduce((s, x) => s + Number(x.achieved_len || 0), 0);
+      const pQty = Number(j.planned_qty || 0);
+      const status = (pQty > 0 && osDone >= 0.98 * pQty) ? "Completed" : "Pending";
+      return { Readiness: j.readiness_date || "", Customer: j.customer_name || "", Job: j.job_number, Planned: fmtNum(pQty), Done: fmtNum(osDone), Pend: fmtNum(Math.max(0, pQty - osDone)), Status: status };
+    }).sort((a, b) => (a.Readiness || "9999").localeCompare(b.Readiness || "9999") || a.Customer.localeCompare(b.Customer));
+  } else if (type === "otd") {
+    hl = "otd";
+    const todayStr = new Date().toISOString().slice(0, 10);
+    rows = jobs.map(j => {
+      const osDone = activeLogs.filter(l => l.job_number === j.job_number && l.op_code === "6600").reduce((s, x) => s + Number(x.achieved_len || 0), 0);
+      const hit = (Number(j.planned_qty || 0) > 0 && osDone >= Number(j.planned_qty || 0) && (!j.readiness_date || todayStr <= j.readiness_date)) ? "Hit" : "Miss";
+      return { Job: j.job_number, Customer: j.customer_name, Readiness: j.readiness_date || "", Planned: fmtNum(j.planned_qty), Done: fmtNum(osDone), OTD: hit };
+    }).sort((a, b) => (a.OTD === "Hit" ? 0 : 1) - (b.OTD === "Hit" ? 0 : 1));
+  } else if (type === "scrap") {
+    rows = activeLogs.filter(l => Number(l.scrap_len || 0) > 0).map(l => ({
+      Log: l.log_id, Job: l.job_number, Stage: `${l.op_code}`, Scrap_m: Number(l.scrap_len).toFixed(2), Cond_kg: Number(l.cond_scrap_kg).toFixed(4), Machine: l.machine_id
+    }));
+  }
+
+  currentReportRows = rows;
+  document.getElementById("reportTableWrap").innerHTML = buildHtmlTable(rows, "No report rows for current selection.", hl);
+}
+
+document.getElementById("reportTypeSelect").addEventListener("change", renderReportTable);
+document.getElementById("btnExportActiveReport").addEventListener("click", () => exportRowsToCsv(currentReportRows, "CableMES_Mobile_Report.csv"));
+
+function exportViewCsv(kind) {
+  const rows = getFilteredJobs().map(j => ({
+    Job: j.job_number, Plant: j.plant_code, Customer: j.customer_name, Planned_Qty: j.planned_qty, Readiness_Date: j.readiness_date
+  }));
+  exportRowsToCsv(rows, `CableMES_${kind}.csv`);
+}
+
+function exportRowsToCsv(rows, filename) {
+  if (!rows || !rows.length) { alert("No data to export."); return; }
+  const cols = Object.keys(rows[0]);
+  const csv = [cols.join(","), ...rows.map(r => cols.map(c => `"${String(r[c] ?? "").replace(/"/g, '""')}"`).join(","))].join("\n");
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = filename; a.click();
+  URL.revokeObjectURL(url);
+}
+
+/* ADMIN MANAGEMENT */
+function renderAdminTables() {
+  document.getElementById("admPlantsTable").innerHTML = buildHtmlTable(
+    state.plants.map(p => ({ Code: p.plant_code, Plant_Name: p.plant_name })), "No plants"
+  );
+  document.getElementById("admMachinesTable").innerHTML = buildHtmlTable(
+    state.machines.map(m => ({ ID: m.machine_id, Name: m.machine_name, Plant: m.plant_code, Op: m.op_code || "" })), "No machines"
+  );
+  document.getElementById("admUsersTable").innerHTML = buildHtmlTable(
+    state.users.map(u => ({ ID: u.user_id, Name: u.full_name, Role: u.role })), "No users"
+  );
+}
+
+document.getElementById("btnAdmSavePlant").addEventListener("click", () => {
+  const code = document.getElementById("admPlantCode").value.trim();
+  const name = document.getElementById("admPlantName").value.trim();
+  if (!code || !name) return;
+  const idx = state.plants.findIndex(p => p.plant_code === code);
+  if (idx >= 0) state.plants[idx].plant_name = name; else state.plants.push({ plant_code: code, plant_name: name });
+  saveState(); syncSelectors(); renderAdminTables(); refreshAll();
+});
+
+document.getElementById("btnAdmSaveMch").addEventListener("click", () => {
+  const id = document.getElementById("admMchId").value.trim();
+  const name = document.getElementById("admMchName").value.trim();
+  const plant = document.getElementById("admMchPlant").value;
+  const op = document.getElementById("admMchOp").value;
+  if (!id || !name) return;
+  const idx = state.machines.findIndex(m => m.machine_id === id);
+  const obj = { machine_id: id, machine_name: name, plant_code: plant, op_code: op };
+  if (idx >= 0) state.machines[idx] = obj; else state.machines.push(obj);
+  saveState(); syncSelectors(); renderAdminTables();
+});
+
+document.getElementById("btnAdmDelMch").addEventListener("click", () => {
+  const id = document.getElementById("admMchId").value.trim();
+  state.machines = state.machines.filter(m => m.machine_id !== id);
+  saveState(); syncSelectors(); renderAdminTables();
+});
+
+document.getElementById("btnAdmSaveRole").addEventListener("click", () => {
+  const rname = document.getElementById("admRoleName").value.trim();
+  const rdesc = document.getElementById("admRoleDesc").value.trim();
+  if (!rname) return;
+  const idx = state.roles.findIndex(r => r.role_name === rname);
+  if (idx >= 0) state.roles[idx].description = rdesc; else state.roles.push({ role_name: rname, description: rdesc });
+  saveState(); syncSelectors(); renderAdminTables();
+});
+
+document.getElementById("btnAdmDelRole").addEventListener("click", () => {
+  const rname = document.getElementById("admRoleName").value.trim();
+  if (["Admin", "Supervisor", "Operator"].includes(rname)) { alert("Core role cannot be deleted."); return; }
+  state.roles = state.roles.filter(r => r.role_name !== rname);
+  saveState(); syncSelectors(); renderAdminTables();
+});
+
+document.getElementById("btnAdmSaveUser").addEventListener("click", () => {
+  const uid = document.getElementById("admUserId").value.trim();
+  const uname = document.getElementById("admUserName").value.trim();
+  const role = document.getElementById("admUserRole").value;
+  const pw = document.getElementById("admUserPass").value.trim() || "1234";
+  if (!uid || !uname) return;
+  const idx = state.users.findIndex(u => u.user_id === uid);
+  const obj = { user_id: uid, full_name: uname, role, password: pw, active: 1 };
+  if (idx >= 0) state.users[idx] = obj; else state.users.push(obj);
+  saveState(); syncSelectors(); renderAdminTables();
+});
+
+document.getElementById("btnAdmDelUser").addEventListener("click", () => {
+  const uid = document.getElementById("admUserId").value.trim();
+  if (uid === "ADMIN01") { alert("ADMIN01 cannot be deleted."); return; }
+  state.users = state.users.filter(u => u.user_id !== uid);
+  saveState(); syncSelectors(); renderAdminTables();
+});
+
+function applyAdminLogAction(mode) {
+  if (currentUser.role !== "Admin") { alert("Admin only."); return; }
+  const lid = parseInt(document.getElementById("admRevLogId").value, 10);
+  const reason = document.getElementById("admRevReason").value.trim();
+  if (!lid || !reason) { alert("Enter Log ID and mandatory reason."); return; }
+  const entry = state.logs.find(l => l.log_id === lid);
+  if (!entry) { alert("Log not found."); return; }
+  if (mode === "REVERT") {
+    entry.status = "REVERTED";
+  } else {
+    entry.achieved_len = parseFloat(document.getElementById("admRevQty").value || "0") || 0;
+    entry.status = "MODIFIED";
+  }
+  entry.admin_reason = reason;
+  entry.admin_user = currentUser.user_id;
+  saveState();
+  refreshAll();
+  alert(`Log #${lid} updated (${mode}).`);
+}
+
+document.getElementById("btnAdmRevert").addEventListener("click", () => applyAdminLogAction("REVERT"));
+document.getElementById("btnAdmModify").addEventListener("click", () => applyAdminLogAction("MODIFY"));
+
+document.getElementById("globalPlantSelect").addEventListener("change", refreshAll);
+document.getElementById("btnRefreshAll").addEventListener("click", refreshAll);
+
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("sw.js").catch(() => {});
+}
+populateLoginUsers();
+</script>
+</body>
+</html>
