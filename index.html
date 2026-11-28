@@ -481,23 +481,13 @@
     <div class="section-card">
       <div class="section-title">
         <span>Job Card &amp; Stage Gate Scan</span>
-        <div style="display:flex; gap:6px; flex-wrap:wrap;">
-          <button type="button" class="btn btn-sm btn-navy" id="btnShiftHistory">History</button>
-          <button type="button" class="btn btn-sm btn-teal" id="btnOpenCameraScan">&#128247; Camera Scan</button>
-        </div>
       </div>
-      <div id="shiftHistoryPanel" class="hidden" style="margin-bottom:10px; border:1px solid #CBD5E1; border-radius:8px; padding:8px; background:#F8FAFC;">
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-          <span id="shiftHistoryTitle" style="font-size:12px; font-weight:800; color:#0F172A;">My Shift Entries</span>
-          <button type="button" class="btn btn-sm" style="background:#475569; padding:4px 8px; font-size:11px;" id="btnCloseShiftHistory">Hide</button>
-        </div>
-        <div class="tbl-wrap" id="shiftHistoryTable"></div>
-      </div>
-      <div id="cameraScannerBox" class="hidden" style="margin-bottom:10px; background:#0F172A; border-radius:8px; padding:8px; text-align:center;">
-        <video id="cameraPreview" playsinline muted style="width:100%; max-height:210px; border-radius:6px; background:#000;"></video>
+      <button type="button" class="btn btn-navy" id="btnOpenCameraScan" style="margin-bottom:10px;">&#128247; Camera Scan</button>
+      <div id="cameraScannerBox" class="hidden" style="margin-bottom:10px; background:#F8FAFC; border:1px solid #CBD5E1; border-radius:8px; padding:8px; text-align:center;">
+        <video id="cameraPreview" playsinline muted style="width:100%; max-height:210px; border-radius:6px; background:#0F172A;"></video>
         <div style="display:flex; justify-content:space-between; align-items:center; margin-top:6px; gap:8px;">
-          <span id="cameraScanHint" style="color:#E2E8F0; font-size:11px; text-align:left;">Point rear camera at Job Card barcode / QR code...</span>
-          <button type="button" class="btn btn-sm" id="btnCloseCameraScan" style="background:#DC2626;">Close</button>
+          <span id="cameraScanHint" style="color:#334155; font-size:11px; text-align:left;">Point rear camera at Job Card barcode / QR code...</span>
+          <button type="button" class="btn btn-sm btn-navy" id="btnCloseCameraScan">Close</button>
         </div>
       </div>
       <div class="row-2">
@@ -544,7 +534,12 @@
         <label>Armour Wires / Strip Count or Remarks</label>
         <input type="text" id="scanRemarksInput" placeholder="Optional wire count or supervisor override note" />
       </div>
-      <button type="button" class="btn btn-green" id="btnSubmitProduction">Submit Stage Production</button>
+      <button type="button" class="btn btn-navy" id="btnSubmitProduction">Submit Stage Production</button>
+
+      <div id="shiftHistoryPanel" style="margin-top:14px; padding-top:12px; border-top:1px solid #E2E8F0;">
+        <div id="shiftHistoryTitle" style="font-size:12px; font-weight:800; color:#0F172A; margin-bottom:8px;">Entry-Wise Shift History</div>
+        <div class="tbl-wrap" id="shiftHistoryTable"></div>
+      </div>
     </div>
   </div>
 
@@ -562,8 +557,9 @@
       </div>
       <div class="row-2">
         <button type="button" class="btn btn-navy" id="btnImportMaster">Import Master File</button>
-        <button type="button" class="btn btn-teal" id="btnLoadSampleData">+ Load Demo Cable Jobs</button>
+        <button type="button" class="btn btn-navy" id="btnLoadSampleData">+ Load Demo Cable Jobs</button>
       </div>
+      <button type="button" class="btn btn-navy" id="btnClearDemoData" style="margin-top:8px;">Remove Loaded Demo / Dummy Jobs</button>
       <div id="uploadResultBanner" class="banner-box banner-info" style="margin-top:10px; margin-bottom:0;">
         Upload a master file or load demo cable jobs to inspect routing, E-Beam insertion, and sets.
       </div>
@@ -1288,6 +1284,7 @@ function updateShiftBanner() {
     bar.innerHTML = "Live Shift Meters: <b>0.00 m</b>";
   }
   syncShiftLockUI();
+  renderShiftHistory();
 }
 
 /* JOB SCAN & STAGE GATE */
@@ -1593,8 +1590,7 @@ document.getElementById("btnSubmitProduction").addEventListener("click", () => {
   refreshAll();
   lastValidatedContext = null;
   document.getElementById("scanScrapInput").value = "0";
-  const histPanel = document.getElementById("shiftHistoryPanel");
-  if (histPanel && !histPanel.classList.contains("hidden")) renderShiftHistory();
+  renderShiftHistory();
   alert(`Log #${logEntry.log_id} saved! Scrap: ${scrap} m | Conductor Scrap: ${condScrapKg.toFixed(4)} kg`);
 });
 
@@ -1603,13 +1599,26 @@ function renderShiftHistory() {
   const titleEl = document.getElementById("shiftHistoryTitle");
   const wrap = document.getElementById("shiftHistoryTable");
   if (!panel || !wrap) return;
+  panel.classList.remove("hidden");
   const activeSh = getActiveShift();
   const opId = (activeSh && activeSh.operator_id) || (currentUser && currentUser.user_id) || "";
   const rows = state.logs
     .filter(l => l.status !== "REVERTED" && (activeSh ? l.shift_id === activeSh.shift_id : l.operator_id === opId))
     .slice().reverse()
-    .map(l => ({
-      ID: l.log_id,
+    .map((l, idx) => ({
+      Entry: rows ? idx + 1 : 1,
+      Job: l.job_number,
+      Stage: l.op_code,
+      Set: l.set_no,
+      Ach_m: fmtNum(l.achieved_len),
+      Scrap_m: fmtNum(l.scrap_len),
+      Time: String(l.created_at || "").slice(11, 19)
+    }));
+  const numberedRows = state.logs
+    .filter(l => l.status !== "REVERTED" && (activeSh ? l.shift_id === activeSh.shift_id : l.operator_id === opId))
+    .slice().reverse()
+    .map((l, idx) => ({
+      Entry: idx + 1,
       Job: l.job_number,
       Stage: l.op_code,
       Set: l.set_no,
@@ -1619,21 +1628,11 @@ function renderShiftHistory() {
     }));
   if (titleEl) {
     titleEl.textContent = activeSh
-      ? `Shift #${activeSh.shift_id} Entries (${rows.length})`
-      : `Recent Entries for ${opId || "Operator"} (${rows.length})`;
+      ? `Entry-Wise Shift History — Shift #${activeSh.shift_id} (${numberedRows.length})`
+      : `Entry-Wise Shift History (${numberedRows.length})`;
   }
-  wrap.innerHTML = buildHtmlTable(rows, activeSh ? "No entries logged in this shift yet." : "No recent shift entries found.");
+  wrap.innerHTML = buildHtmlTable(numberedRows, activeSh ? "No entries logged in this shift yet." : "No shift entries logged yet.");
 }
-
-document.getElementById("btnShiftHistory").addEventListener("click", () => {
-  const panel = document.getElementById("shiftHistoryPanel");
-  panel.classList.toggle("hidden");
-  if (!panel.classList.contains("hidden")) renderShiftHistory();
-});
-
-document.getElementById("btnCloseShiftHistory").addEventListener("click", () => {
-  document.getElementById("shiftHistoryPanel").classList.add("hidden");
-});
 
 
 /* MASTER UPLOAD & DEMO DATA */
@@ -1664,7 +1663,9 @@ document.getElementById("btnLoadSampleData").addEventListener("click", () => {
       cut_lengths_spec: "600x2"
     }
   ];
+  const demoJobIds = new Set(demoJobs.map(d => d.job_number));
   demoJobs.forEach(dj => {
+    dj.is_demo = true;
     dj.route = buildRouteForJob(dj);
     dj.sets = buildSetsForJob(dj);
     const idx = state.jobs.findIndex(x => x.job_number === dj.job_number);
@@ -1673,7 +1674,24 @@ document.getElementById("btnLoadSampleData").addEventListener("click", () => {
   saveState();
   refreshAll();
   document.getElementById("uploadResultBanner").className = "banner-box banner-ok";
-  document.getElementById("uploadResultBanner").textContent = "Loaded 3 sample jobs across Plants 1400, 1650 (with E-Beam auto-stage), and 1900.";
+  document.getElementById("uploadResultBanner").textContent = `Loaded ${demoJobIds.size} sample jobs across Plants 1400, 1650 (with E-Beam auto-stage), and 1900.`;
+});
+
+document.getElementById("btnClearDemoData").addEventListener("click", () => {
+  const demoIds = new Set(["TCL-2401-1", "TCL-2402-1", "TCL-2403-1"]);
+  const beforeCount = state.jobs.length;
+  state.jobs = state.jobs.filter(j => !j.is_demo && !demoIds.has(j.job_number));
+  const removedJobs = beforeCount - state.jobs.length;
+  saveState();
+  refreshAll();
+  const banner = document.getElementById("uploadResultBanner");
+  if (removedJobs > 0) {
+    banner.className = "banner-box banner-ok";
+    banner.textContent = `Removed ${removedJobs} loaded demo/dummy job(s) from the master plan list.`;
+  } else {
+    banner.className = "banner-box banner-info";
+    banner.textContent = "No loaded demo/dummy jobs found to remove.";
+  }
 });
 
 document.getElementById("btnImportMaster").addEventListener("click", () => {
