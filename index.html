@@ -528,7 +528,7 @@
         <select id="reportTypeSelect">
           <option value="wip">Job-Wise WIP (FG Ready vs Rework)</option>
           <option value="stock">Ready Floor Stock (Next-Stage Qty &amp; Material)</option>
-          <option value="pending">Pending List (2% Tolerance, Readiness Date &rarr; Customer)</option>
+          <option value="pending">Pending List (&plusmn;10% Tolerance, Readiness Date &rarr; Customer)</option>
           <option value="otd">Production OTD (Hit / Miss &amp; Day Delta)</option>
           <option value="scrap">Scrap &amp; Isolated Conductor Weight (kg)</option>
         </select>
@@ -1096,7 +1096,7 @@ function onJobCardLoaded() {
   setSel.innerHTML = "";
   if (!job) return;
   (job.route || []).forEach(r => opSel.appendChild(new Option(`${r.op_code} - ${r.op_name}`, r.op_code)));
-  (job.sets || []).forEach(s => setSel.appendChild(new Option(s, s)));
+  refreshSetDropdownStatus();
 }
 document.getElementById("scanJobInput").addEventListener("change", onJobCardLoaded);
 document.getElementById("scanJobInput").addEventListener("keydown", (e) => {
@@ -1153,9 +1153,21 @@ document.getElementById("btnOpenCameraScan").addEventListener("click", async () 
   }
 });
 
+const TOL_POS = 0.10; // +10% positive tolerance ceiling
+const TOL_NEG = 0.10; // -10% negative tolerance completion threshold (90%)
+
 function extractSetIndex(setTag) {
-  const m = String(setTag || "").match(/-(\d+)(?:\s*\(|$|-)/);
+  const m = String(setTag || "").match(/-(\d+)(?:\s*\(|$|-|\s*\[)/);
   return m ? m[1] : null;
+}
+
+function extractSetPlannedLen(setTag, fallbackLen) {
+  const m = String(setTag || "").trim().match(/^(\d+(?:\.\d+)?)\s+/);
+  return m ? parseFloat(m[1]) : Number(fallbackLen || 0);
+}
+
+function normalizeSetTag(setTag) {
+  return String(setTag || "").replace(/\s*\[.*?\]\s*$/, "").trim();
 }
 
 function getSetStageCompleted(jobNumber, opCode, setIndex) {
@@ -1164,11 +1176,46 @@ function getSetStageCompleted(jobNumber, opCode, setIndex) {
     .reduce((acc, l) => acc + Number(l.achieved_len || 0), 0);
 }
 
+function getExactSetCompleted(jobNumber, opCode, cleanSetTag) {
+  return state.logs
+    .filter(l => l.job_number === jobNumber && l.op_code === opCode && l.status !== "REVERTED" && normalizeSetTag(l.set_no) === cleanSetTag)
+    .reduce((acc, l) => acc + Number(l.achieved_len || 0), 0);
+}
+
+function refreshSetDropdownStatus() {
+  const jn = document.getElementById("scanJobInput").value.trim();
+  const opCode = document.getElementById("scanOpSelect").value;
+  const setSel = document.getElementById("scanSetSelect");
+  const job = state.jobs.find(j => j.job_number === jn);
+  if (!job || !setSel) return;
+  const prevVal = setSel.value;
+  setSel.innerHTML = "";
+  (job.sets || []).forEach(s => {
+    const clean = normalizeSetTag(s);
+    const setPlan = extractSetPlannedLen(clean, job.planned_qty);
+    const done = opCode ? getExactSetCompleted(jn, opCode, clean) : 0;
+    const minOk = setPlan * (1 - TOL_NEG);
+    const maxCap = setPlan * (1 + TOL_POS);
+    let label = clean;
+    if (setPlan > 0 && done >= maxCap - 0.01) {
+      label = `${clean} [MAX +10% FULL: ${fmtNum(done)}/${fmtNum(maxCap)}m]`;
+    } else if (setPlan > 0 && done >= minOk - 0.01) {
+      label = `${clean} [DONE ±10%: ${fmtNum(done)}/${fmtNum(setPlan)}m]`;
+    } else if (done > 0) {
+      label = `${clean} [PARTIAL: ${fmtNum(done)}/${fmtNum(setPlan)}m]`;
+    }
+    setSel.appendChild(new Option(label, clean));
+  });
+  if (prevVal) setSel.value = prevVal;
+}
+
+document.getElementById("scanOpSelect").addEventListener("change", refreshSetDropdownStatus);
+
 document.getElementById("btnValidateScan").addEventListener("click", () => {
   const jn = document.getElementById("scanJobInput").value.trim();
   const opCode = document.getElementById("scanOpSelect").value;
-  const selectedSet = document.getElementById("scanSetSelect").value;
-  const setIdx = extractSetIndex(selectedSet);
+  const cleanSet = normalizeSetTag(document.getElementById("scanSetSelect").value);
+  const setIdx = extractSetIndex(cleanSet);
   const banner = document.getElementById("scanGateBanner");
   const job = state.jobs.find(j => j.job_number === jn);
   if (!job) {
@@ -1185,7 +1232,19 @@ document.getElementById("btnValidateScan").addEventListener("click", () => {
     return;
   }
   const stage = job.route[idx];
-  let avail = Number(job.planned_qty || 0);
+  const jobPlan = Number(job.planned_qty || 0);
+  const jobMaxCap = jobPlan * (1 + TOL_POS);
+  const jobMinDone = jobPlan * (1 - TOL_NEG);
+  const jobStageDone = getStageCompleted(jn, opCode);
+  const jobTolRemaining = Math.max(0, jobMaxCap - jobStageDone);
+
+  const setPlan = extractSetPlannedLen(cleanSet, jobPlan);
+  const setMaxCap = setPlan * (1 + TOL_POS);
+  const setMinDone = setPlan * (1 - TOL_NEG);
+  const setStageDone = cleanSet ? getExactSetCompleted(jn, opCode, cleanSet) : 0;
+  const setTolRemaining = Math.max(0, setMaxCap - setStageDone);
+
+  let avail = jobTolRemaining;
   let setNote = "";
   if (idx > 0) {
     const prev = job.route[idx - 1];
@@ -1196,23 +1255,44 @@ document.getElementById("btnValidateScan").addEventListener("click", () => {
       lastValidatedContext = null;
       return;
     }
-    const currDone = getStageCompleted(jn, opCode);
-    avail = Math.max(0, prevDone - currDone);
+    const beforeAvail = Math.max(0, prevDone - jobStageDone);
+    avail = Math.min(beforeAvail, jobTolRemaining);
     if (setIdx) {
       const prevSetDone = getSetStageCompleted(jn, prev.op_code, setIdx);
       const currSetDone = getSetStageCompleted(jn, opCode, setIdx);
       const setAvail = Math.max(0, prevSetDone - currSetDone);
       if (prevSetDone <= 0) {
-        setNote = ` | Warning: Set-${setIdx} has 0 m scanned in Before-Stage (only scanned sets are available)`;
+        setNote = ` | Warning: Set-${setIdx} has 0 m in Before-Stage`;
       } else {
-        setNote = ` | Set-${setIdx} Before-Stage Available: ${fmtNum(setAvail)} m`;
+        setNote = ` | Set-${setIdx} Before-Stage Avail: ${fmtNum(setAvail)} m`;
       }
     }
   }
-  lastValidatedContext = { job, stage, avail };
+
+  lastValidatedContext = {
+    job, stage, avail, cleanSet,
+    setPlan, setMaxCap, setMinDone, setStageDone, setTolRemaining,
+    jobPlan, jobMaxCap, jobMinDone, jobStageDone, jobTolRemaining
+  };
   document.getElementById("scanMatInput").value = stage.material || "";
+
+  if (jobTolRemaining <= 0.01) {
+    banner.className = "banner-box banner-err";
+    banner.textContent = `JOB MAX (+10%) REACHED: ${fmtNum(jobStageDone)} m logged (Max allowed: ${fmtNum(jobMaxCap)} m). Further entry blocked.`;
+    return;
+  }
+  if (cleanSet && setTolRemaining <= 0.01) {
+    banner.className = "banner-box banner-err";
+    banner.textContent = `SET MAX (+10%) REACHED for ${cleanSet}: ${fmtNum(setStageDone)} m logged (Max allowed: ${fmtNum(setMaxCap)} m).`;
+    return;
+  }
+
+  const setStatusTag = (setPlan > 0 && setStageDone >= setMinDone - 0.01)
+    ? `Already within ±10% (${fmtNum(setStageDone)}/${fmtNum(setPlan)}m), max +10% headroom left: ${fmtNum(setTolRemaining)} m`
+    : `Set headroom up to +10%: ${fmtNum(setTolRemaining)} m (Plan: ${fmtNum(setPlan)}m, Max: ${fmtNum(setMaxCap)}m)`;
+
   banner.className = "banner-box banner-ok";
-  banner.textContent = `GATE PASSED: ${stage.op_code} - ${stage.op_name} | Total Before-Stage Available: ${fmtNum(avail)} m${setNote}`;
+  banner.textContent = `GATE PASSED: ${stage.op_code} - ${stage.op_name} | Job +10% Headroom: ${fmtNum(jobTolRemaining)} m | ${setStatusTag}${setNote}`;
 });
 
 document.getElementById("btnSubmitProduction").addEventListener("click", () => {
@@ -1226,13 +1306,42 @@ document.getElementById("btnSubmitProduction").addEventListener("click", () => {
     alert("Enter positive Achieved Length or Scrap Length.");
     return;
   }
-  const { job, stage, avail } = lastValidatedContext;
+  const {
+    job, stage, avail, cleanSet,
+    setPlan, setMaxCap, setStageDone, setTolRemaining,
+    jobPlan, jobMaxCap, jobStageDone, jobTolRemaining
+  } = lastValidatedContext;
   const remarks = document.getElementById("scanRemarksInput").value.trim();
   const routeIdx = (job.route || []).findIndex(r => r.op_code === stage.op_code);
+
+  // 1. Hard block if achieved length exceeds +10% tolerance cap on this Set (unless explicit rework/override remark)
+  if (cleanSet && setPlan > 0 && achieved > (setTolRemaining + 0.01) && !remarks) {
+    alert(
+      `BLOCKED (+10% Set Tolerance Limit):\n` +
+      `Set '${cleanSet}' planned length is ${fmtNum(setPlan)} m (Max +10% = ${fmtNum(setMaxCap)} m).\n` +
+      `Already logged: ${fmtNum(setStageDone)} m | Max remaining allowed: ${fmtNum(setTolRemaining)} m.\n` +
+      `Entered (${fmtNum(achieved)} m) exceeds +10% limit.`
+    );
+    return;
+  }
+
+  // 2. Hard block if achieved length exceeds +10% tolerance cap on Overall Job Qty
+  if (jobPlan > 0 && achieved > (jobTolRemaining + 0.01) && !remarks) {
+    alert(
+      `BLOCKED (+10% Overall Job Tolerance Limit):\n` +
+      `Job '${job.job_number}' planned qty is ${fmtNum(jobPlan)} m (Max +10% = ${fmtNum(jobMaxCap)} m).\n` +
+      `Already logged at stage ${stage.op_code}: ${fmtNum(jobStageDone)} m | Max remaining allowed: ${fmtNum(jobTolRemaining)} m.\n` +
+      `Entered (${fmtNum(achieved)} m) exceeds +10% limit.`
+    );
+    return;
+  }
+
+  // 3. Before-stage stock check for downstream stages
   if (routeIdx > 0 && (achieved + scrap) > (avail + 0.01) && !remarks) {
     alert(`Blocked: Entered total (${(achieved + scrap).toFixed(2)} m) exceeds Before-Stage Available Stock (${avail.toFixed(2)} m). Only scanned sets in before-stage can advance unless Supervisor override remarks are entered.`);
     return;
   }
+
   const condScrapKg = calcConductorScrapKg(job, scrap);
   const logEntry = {
     log_id: state.nextLogId++,
@@ -1240,7 +1349,7 @@ document.getElementById("btnSubmitProduction").addEventListener("click", () => {
     plant_code: job.plant_code,
     op_code: stage.op_code,
     op_name: stage.op_name,
-    set_no: document.getElementById("scanSetSelect").value || "SET-1",
+    set_no: cleanSet || "SET-1",
     achieved_len: achieved,
     scrap_len: scrap,
     cond_scrap_kg: condScrapKg,
@@ -1248,7 +1357,7 @@ document.getElementById("btnSubmitProduction").addEventListener("click", () => {
     machine_id: document.getElementById("shiftMachineSelect").value || "MANUAL",
     material_used: document.getElementById("scanMatInput").value.trim(),
     batch_no: document.getElementById("scanBatchInput").value.trim(),
-    remarks: document.getElementById("scanRemarksInput").value.trim(),
+    remarks: remarks,
     status: "ACTIVE",
     created_at: new Date().toISOString().replace("T", " ").slice(0, 19),
   };
@@ -1259,7 +1368,9 @@ document.getElementById("btnSubmitProduction").addEventListener("click", () => {
 
   saveState();
   updateShiftBanner();
+  refreshSetDropdownStatus();
   refreshAll();
+  lastValidatedContext = null;
   document.getElementById("scanScrapInput").value = "0";
   alert(`Log #${logEntry.log_id} saved! Scrap: ${scrap} m | Conductor Scrap: ${condScrapKg.toFixed(4)} kg`);
 });
@@ -1373,7 +1484,7 @@ function renderReportTable() {
   if (type === "wip") {
     rows = jobs.map(j => {
       const osDone = activeLogs.filter(l => l.job_number === j.job_number && l.op_code === "6600").reduce((s, x) => s + Number(x.achieved_len || 0), 0);
-      const disp = osDone >= 0.98 * Number(j.planned_qty || 0) && Number(j.planned_qty || 0) > 0 ? "FG Ready" : "In-Progress";
+      const disp = osDone >= 0.90 * Number(j.planned_qty || 0) && Number(j.planned_qty || 0) > 0 ? "FG Ready" : "In-Progress";
       return { Job: j.job_number, Plant: j.plant_code, Customer: j.customer_name, Planned: fmtNum(j.planned_qty), OS_m: fmtNum(osDone), Status: disp };
     });
   } else if (type === "stock") {
@@ -1393,7 +1504,7 @@ function renderReportTable() {
     rows = jobs.map(j => {
       const osDone = activeLogs.filter(l => l.job_number === j.job_number && l.op_code === "6600").reduce((s, x) => s + Number(x.achieved_len || 0), 0);
       const pQty = Number(j.planned_qty || 0);
-      const status = (pQty > 0 && osDone >= 0.98 * pQty) ? "Completed" : "Pending";
+      const status = (pQty > 0 && osDone >= 0.90 * pQty) ? "Completed" : "Pending";
       return { Readiness: j.readiness_date || "", Customer: j.customer_name || "", Job: j.job_number, Planned: fmtNum(pQty), Done: fmtNum(osDone), Pend: fmtNum(Math.max(0, pQty - osDone)), Status: status };
     }).sort((a, b) => (a.Readiness || "9999").localeCompare(b.Readiness || "9999") || a.Customer.localeCompare(b.Customer));
   } else if (type === "otd") {
