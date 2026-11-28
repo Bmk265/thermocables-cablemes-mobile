@@ -310,7 +310,38 @@
 
       <div class="err-msg" id="loginError"></div>
       <button type="submit" class="btn" id="btnLoginSubmit">Sign In to CableMES &rarr;</button>
+      <div style="margin-top:10px; text-align:center;">
+        <button type="button" id="btnShowResetPw" style="background:none; border:none; color:#0F766E; font-weight:700; font-size:12px; text-decoration:underline; cursor:pointer;">Forgot / Reset Password?</button>
+      </div>
     </form>
+
+    <div id="resetPwPanel" class="hidden" style="margin-top:14px; padding-top:14px; border-top:1px solid #E2E8F0;">
+      <div style="font-size:14px; font-weight:800; color:#0F172A; margin-bottom:6px;">Reset Account Password</div>
+      <div style="font-size:11.5px; color:#64748B; margin-bottom:10px;">Enter User ID, registered Full Name, and new password.</div>
+      <div class="field">
+        <label>User ID</label>
+        <input type="text" id="resetUserId" autocapitalize="characters" spellcheck="false" placeholder="e.g. OP001 or ADMIN01" />
+      </div>
+      <div class="field">
+        <label>Registered Full Name</label>
+        <input type="text" id="resetFullName" placeholder="Exact full name on account" />
+      </div>
+      <div class="row-2">
+        <div class="field">
+          <label>New Password</label>
+          <input type="password" id="resetNewPw" placeholder="New password" />
+        </div>
+        <div class="field">
+          <label>Confirm Password</label>
+          <input type="password" id="resetConfirmPw" placeholder="Confirm password" />
+        </div>
+      </div>
+      <div class="err-msg" id="resetPwMsg"></div>
+      <div class="row-2">
+        <button type="button" class="btn btn-teal" id="btnConfirmResetPw">Update Password</button>
+        <button type="button" class="btn" style="background:#475569;" id="btnCancelResetPw">Cancel</button>
+      </div>
+    </div>
   </div>
 </div>
 
@@ -773,6 +804,7 @@ function loadState() {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
+      // Merge default plants so all 7 Thermocables plants are always present
       const pMap = new Map(DEFAULT_PLANTS.map(p => [p.plant_code, p]));
       (parsed.plants || []).forEach(p => pMap.set(p.plant_code, p));
       parsed.plants = Array.from(pMap.values());
@@ -1092,7 +1124,8 @@ function refreshAll() {
   document.getElementById("kpiScrap").textContent = `${fmtNum(scrapM)} m | ${scrapKg.toFixed(3)} kg`;
   document.getElementById("kpiOtd").textContent = `${otdPct}% (${hitCount}/${jobs.length})`;
 
-  const monthPrefix = todayStr.slice(0, 7);
+  // Copper consumption (kg) for cables with Outer Sheath (6600) logged Today & Whole Month
+  const monthPrefix = todayStr.slice(0, 7); // YYYY-MM
   const jobMap = new Map(jobs.map(j => [j.job_number, j]));
   let cuDayKg = 0, cuDayM = 0;
   let cuMonthKg = 0, cuMonthM = 0;
@@ -1328,8 +1361,8 @@ document.getElementById("btnOpenCameraScan").addEventListener("click", async () 
   }
 });
 
-const TOL_POS = 0.10;
-const TOL_NEG = 0.10;
+const TOL_POS = 0.10; // +10% positive tolerance ceiling
+const TOL_NEG = 0.10; // -10% negative tolerance completion threshold (90%)
 
 function extractSetIndex(setTag) {
   const m = String(setTag || "").match(/-(\d+)(?:\s*\(|$|-|\s*\[)/);
@@ -1502,6 +1535,7 @@ document.getElementById("btnSubmitProduction").addEventListener("click", () => {
   const remarks = document.getElementById("scanRemarksInput").value.trim();
   const routeIdx = (job.route || []).findIndex(r => r.op_code === stage.op_code);
 
+  // 1. Hard block if achieved length exceeds +10% tolerance cap on this Set (unless explicit rework/override remark)
   if (cleanSet && setPlan > 0 && achieved > (setTolRemaining + 0.01) && !remarks) {
     alert(
       `BLOCKED (+10% Set Tolerance Limit):\n` +
@@ -1512,6 +1546,7 @@ document.getElementById("btnSubmitProduction").addEventListener("click", () => {
     return;
   }
 
+  // 2. Hard block if achieved length exceeds +10% tolerance cap on Overall Job Qty
   if (jobPlan > 0 && achieved > (jobTolRemaining + 0.01) && !remarks) {
     alert(
       `BLOCKED (+10% Overall Job Tolerance Limit):\n` +
@@ -1522,6 +1557,7 @@ document.getElementById("btnSubmitProduction").addEventListener("click", () => {
     return;
   }
 
+  // 3. Before-stage stock check for downstream stages
   if (routeIdx > 0 && (achieved + scrap) > (avail + 0.01) && !remarks) {
     alert(`Blocked: Entered total (${(achieved + scrap).toFixed(2)} m) exceeds Before-Stage Available Stock (${avail.toFixed(2)} m). Only scanned sets in before-stage can advance unless Supervisor override remarks are entered.`);
     return;
@@ -1643,3 +1679,554 @@ document.getElementById("btnLoadSampleData").addEventListener("click", () => {
 document.getElementById("btnImportMaster").addEventListener("click", () => {
   const fileInput = document.getElementById("masterFileInput");
   const targetPlant = document.getElementById("uploadPlantSelect").value;
+  if (!fileInput.files.length) {
+    alert("Please choose a CSV file (or click '+ Load Demo Cable Jobs').");
+    return;
+  }
+  const file = fileInput.files[0];
+  const reader = new FileReader();
+  reader.onload = () => {
+    const text = String(reader.result || "");
+    const lines = text.split(/\r?\n/).filter(l => l.trim());
+    if (lines.length < 2) { alert("File appears empty."); return; }
+    const headers = lines[0].split(",").map(h => h.trim().replace(/^"|"$/g, ""));
+    let count = 0;
+    for (let i = 1; i < lines.length; i++) {
+      const vals = lines[i].split(",").map(v => v.trim().replace(/^"|"$/g, ""));
+      const rec = {};
+      headers.forEach((h, idx) => rec[h] = vals[idx] || "");
+      const so = rec["TCL_DomFirm_Quot"] || rec["Sales Order"] || "";
+      const itemNo = parseInt(rec["Item No"] || "1", 10) || 1;
+      if (!so) continue;
+      const job = {
+        job_number: `${so}-${itemNo}`,
+        plant_code: targetPlant,
+        sales_order_no: so,
+        item_no: itemNo,
+        customer_name: rec["Customer Name"] || "",
+        description: rec["Description"] || "",
+        planned_qty: parseFloat(rec["Planned Qty"] || rec["Order Quantity"] || "0") || 0,
+        unit_rate: parseFloat(rec["Unit Rate"] || "0") || 0,
+        readiness_date: rec["Readiness Date"] || "",
+        cable_type: rec["VC_IC_CABLE_TYPE"] || "",
+        total_cores: parseInt(rec["VC_NO_OF_CORES"] || "1", 10) || 1,
+        cond_size: parseFloat(rec["VC_COND_SIZE"] || "2.5") || 2.5,
+        cond_matr: rec["VC_COND_MATR"] || "COPPER",
+        insl_matr: rec["VC_INSL_MATR"] || "",
+        insl_color: rec["VC_INSL_COLOR"] || "",
+        inner1_matr: rec["VC_INR_SHEATH_MATERIAL"] || "",
+        gi_matr: rec["VC_ARM_MATR & SIZE"] || "",
+        outer_matr: rec["VC_OUT_SHEATH_MATERIAL"] || "",
+        cut_lengths_spec: rec["Cut Lengths Spec"] || "",
+      };
+      job.route = buildRouteForJob(job);
+      job.sets = buildSetsForJob(job);
+      const existing = state.jobs.findIndex(x => x.job_number === job.job_number);
+      if (existing >= 0) state.jobs[existing] = job; else state.jobs.push(job);
+      count++;
+    }
+    saveState();
+    refreshAll();
+    document.getElementById("uploadResultBanner").className = "banner-box banner-ok";
+    document.getElementById("uploadResultBanner").textContent = `Imported ${count} job(s) into Plant ${targetPlant}.`;
+  };
+  reader.readAsText(file);
+});
+
+/* REPORTS */
+let currentReportRows = [];
+function syncReportYearFilter() {
+  const ySel = document.getElementById("reportYearSelect");
+  if (!ySel) return;
+  const prev = ySel.value || "ALL";
+  const years = new Set(["2025", "2026", new Date().getFullYear().toString()]);
+  state.jobs.forEach(j => {
+    const d = String(j.readiness_date || "").slice(0, 4);
+    if (/^\d{4}$/.test(d)) years.add(d);
+  });
+  state.logs.forEach(l => {
+    const d = String(l.created_at || "").slice(0, 4);
+    if (/^\d{4}$/.test(d)) years.add(d);
+  });
+  ySel.innerHTML = '<option value="ALL">All Years</option>';
+  Array.from(years).sort().reverse().forEach(yr => ySel.appendChild(new Option(yr, yr)));
+  if ([...ySel.options].some(o => o.value === prev)) ySel.value = prev;
+}
+
+function matchesMonthYear(dateStr, selMonth, selYear) {
+  const s = String(dateStr || "").trim();
+  const yr = s.slice(0, 4);
+  const mo = s.slice(5, 7);
+  if (selYear && selYear !== "ALL" && yr !== selYear) return false;
+  if (selMonth && selMonth !== "ALL" && mo !== selMonth) return false;
+  return true;
+}
+
+function renderReportTable() {
+  syncReportYearFilter();
+  const type = document.getElementById("reportTypeSelect").value;
+  const selMonth = (document.getElementById("reportMonthSelect") && document.getElementById("reportMonthSelect").value) || "ALL";
+  const selYear = (document.getElementById("reportYearSelect") && document.getElementById("reportYearSelect").value) || "ALL";
+  const jobs = getFilteredJobs();
+  const jobSet = new Set(jobs.map(j => j.job_number));
+  const activeLogs = state.logs.filter(l => l.status !== "REVERTED" && jobSet.has(l.job_number) && matchesMonthYear(l.created_at, selMonth, selYear));
+  let rows = [];
+  let hl = null;
+
+  if (type === "wip") {
+    rows = jobs.map(j => {
+      const osDone = activeLogs.filter(l => l.job_number === j.job_number && l.op_code === "6600").reduce((s, x) => s + Number(x.achieved_len || 0), 0);
+      const disp = osDone >= 0.90 * Number(j.planned_qty || 0) && Number(j.planned_qty || 0) > 0 ? "FG Ready" : "In-Progress";
+      return { Job: j.job_number, Plant: j.plant_code, Customer: j.customer_name, Planned: fmtNum(j.planned_qty), OS_m: fmtNum(osDone), Status: disp };
+    });
+  } else if (type === "stock") {
+    jobs.forEach(j => {
+      const r = j.route || [];
+      for (let i = 1; i < r.length; i++) {
+        const prevDone = getStageCompleted(j.job_number, r[i - 1].op_code);
+        const currDone = getStageCompleted(j.job_number, r[i].op_code);
+        const avail = Math.max(0, prevDone - currDone);
+        if (avail > 0) {
+          rows.push({ Next_Stage: `${r[i].op_code} - ${r[i].op_name}`, Job: j.job_number, Avail_m: fmtNum(avail), Material: r[i].material || "-" });
+        }
+      }
+    });
+  } else if (type === "pending") {
+    hl = "pending";
+    const pJobs = jobs.filter(j => matchesMonthYear(j.readiness_date, selMonth, selYear));
+    rows = pJobs.map(j => {
+      const osDone = activeLogs.filter(l => l.job_number === j.job_number && l.op_code === "6600").reduce((s, x) => s + Number(x.achieved_len || 0), 0);
+      const pQty = Number(j.planned_qty || 0);
+      const status = (pQty > 0 && osDone >= 0.90 * pQty) ? "Completed" : "Pending";
+      return { Readiness: j.readiness_date || "", Customer: j.customer_name || "", Job: j.job_number, Planned: fmtNum(pQty), Done: fmtNum(osDone), Pend: fmtNum(Math.max(0, pQty - osDone)), Status: status };
+    }).sort((a, b) => (a.Readiness || "9999").localeCompare(b.Readiness || "9999") || a.Customer.localeCompare(b.Customer));
+  } else if (type === "otd") {
+    hl = "otd";
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const oJobs = jobs.filter(j => matchesMonthYear(j.readiness_date, selMonth, selYear));
+    rows = oJobs.map(j => {
+      const osDone = activeLogs.filter(l => l.job_number === j.job_number && l.op_code === "6600").reduce((s, x) => s + Number(x.achieved_len || 0), 0);
+      const hit = (Number(j.planned_qty || 0) > 0 && osDone >= Number(j.planned_qty || 0) && (!j.readiness_date || todayStr <= j.readiness_date)) ? "Hit" : "Miss";
+      return { Job: j.job_number, Customer: j.customer_name, Readiness: j.readiness_date || "", Planned: fmtNum(j.planned_qty), Done: fmtNum(osDone), OTD: hit };
+    }).sort((a, b) => (a.OTD === "Hit" ? 0 : 1) - (b.OTD === "Hit" ? 0 : 1));
+  } else if (type === "scrap") {
+    rows = activeLogs.filter(l => Number(l.scrap_len || 0) > 0).map(l => ({
+      Log: l.log_id, Job: l.job_number, Stage: `${l.op_code}`, Scrap_m: Number(l.scrap_len).toFixed(2), Cond_kg: Number(l.cond_scrap_kg).toFixed(4), Machine: l.machine_id
+    }));
+  } else if (type === "copper_scrap") {
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const monthPrefix = todayStr.slice(0, 7);
+    const jobMap = new Map(jobs.map(j => [j.job_number, j]));
+    const filteredCuLogs = activeLogs.filter(l => {
+      const j = jobMap.get(l.job_number);
+      return j && isCopperJob(j);
+    });
+
+    // Aggregate by Date (Daily) + compute Today & Whole Month totals
+    const byDate = new Map();
+    let dayOuterCuKg = 0, dayScrapCuKg = 0;
+    let monthOuterCuKg = 0, monthScrapCuKg = 0;
+
+    filteredCuLogs.forEach(l => {
+      const j = jobMap.get(l.job_number);
+      const d = String(l.created_at || todayStr).slice(0, 10);
+      if (!byDate.has(d)) {
+        byDate.set(d, { Date: d, Outer_m: 0, Outer_Cu_kg: 0, Scrap_m: 0, Cu_Scrap_kg: 0 });
+      }
+      const rec = byDate.get(d);
+      const ach = Number(l.achieved_len || 0);
+      const scr = Number(l.scrap_len || 0);
+      const scrKg = calcCopperKg(j, scr);
+      let outerKg = 0;
+      if (l.op_code === "6600") {
+        outerKg = calcCopperKg(j, ach);
+        rec.Outer_m += ach;
+        rec.Outer_Cu_kg += outerKg;
+      }
+      rec.Scrap_m += scr;
+      rec.Cu_Scrap_kg += scrKg;
+
+      if (d === todayStr) {
+        dayOuterCuKg += outerKg;
+        dayScrapCuKg += scrKg;
+      }
+      if (d.startsWith(monthPrefix)) {
+        monthOuterCuKg += outerKg;
+        monthScrapCuKg += scrKg;
+      }
+    });
+
+    const dayDenom = dayOuterCuKg + dayScrapCuKg;
+    const dayScrapPct = dayDenom > 0 ? ((dayScrapCuKg / dayDenom) * 100).toFixed(2) : "0.00";
+    const monthDenom = monthOuterCuKg + monthScrapCuKg;
+    const monthScrapPct = monthDenom > 0 ? ((monthScrapCuKg / monthDenom) * 100).toFixed(2) : "0.00";
+
+    const sumBox = document.getElementById("copperScrapSummaryBox");
+    if (sumBox) {
+      sumBox.classList.remove("hidden");
+      sumBox.innerHTML =
+        `<b>Today (${todayStr}):</b> Outer Copper = <b>${dayOuterCuKg.toFixed(3)} kg</b> | Copper Scrap = <b>${dayScrapCuKg.toFixed(3)} kg</b> | Scrap % = <b>${dayScrapPct}%</b><br/>` +
+        `<b>Whole Month (${monthPrefix}):</b> Outer Copper = <b>${monthOuterCuKg.toFixed(3)} kg</b> | Copper Scrap = <b>${monthScrapCuKg.toFixed(3)} kg</b> | Scrap % = <b>${monthScrapPct}%</b>`;
+    }
+
+    rows = Array.from(byDate.values())
+      .sort((a, b) => b.Date.localeCompare(a.Date))
+      .map(r => {
+        const denom = r.Outer_Cu_kg + r.Cu_Scrap_kg;
+        const pct = denom > 0 ? ((r.Cu_Scrap_kg / denom) * 100).toFixed(2) + "%" : "0.00%";
+        return {
+          Date: r.Date,
+          Outer_Done_m: fmtNum(r.Outer_m),
+          Outer_Cu_kg: r.Outer_Cu_kg.toFixed(3),
+          Scrap_m: fmtNum(r.Scrap_m),
+          Cu_Scrap_kg: r.Cu_Scrap_kg.toFixed(3),
+          "Scrap_%": pct
+        };
+      });
+
+    // Append Whole Month Total summary row at bottom
+    rows.push({
+      Date: `MONTH TOTAL (${monthPrefix})`,
+      Outer_Done_m: fmtNum(Array.from(byDate.values()).filter(x => x.Date.startsWith(monthPrefix)).reduce((s, x) => s + x.Outer_m, 0)),
+      Outer_Cu_kg: monthOuterCuKg.toFixed(3),
+      Scrap_m: fmtNum(Array.from(byDate.values()).filter(x => x.Date.startsWith(monthPrefix)).reduce((s, x) => s + x.Scrap_m, 0)),
+      Cu_Scrap_kg: monthScrapCuKg.toFixed(3),
+      "Scrap_%": `${monthScrapPct}%`
+    });
+  }
+
+  const sumBox = document.getElementById("copperScrapSummaryBox");
+  if (sumBox && type !== "copper_scrap") sumBox.classList.add("hidden");
+
+  currentReportRows = rows;
+  document.getElementById("reportTableWrap").innerHTML = buildHtmlTable(rows, "No report rows for current selection.", hl);
+}
+
+document.getElementById("reportTypeSelect").addEventListener("change", renderReportTable);
+document.getElementById("reportMonthSelect").addEventListener("change", renderReportTable);
+document.getElementById("reportYearSelect").addEventListener("change", renderReportTable);
+document.getElementById("btnExportActiveReport").addEventListener("click", () => exportRowsToCsv(currentReportRows, "CableMES_Mobile_Report.csv"));
+
+function exportViewCsv(kind) {
+  const rows = getFilteredJobs().map(j => ({
+    Job: j.job_number, Plant: j.plant_code, Customer: j.customer_name, Planned_Qty: j.planned_qty, Readiness_Date: j.readiness_date
+  }));
+  exportRowsToCsv(rows, `CableMES_${kind}.csv`);
+}
+
+function exportRowsToCsv(rows, filename) {
+  if (!rows || !rows.length) { alert("No data to export."); return; }
+  const cols = Object.keys(rows[0]);
+  const csv = [cols.join(","), ...rows.map(r => cols.map(c => `"${String(r[c] ?? "").replace(/"/g, '""')}"`).join(","))].join("\n");
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = filename; a.click();
+  URL.revokeObjectURL(url);
+}
+
+/* ROLE & MODULE ACCESS CONTROLLER */
+function applyRoleTabAccess() {
+  const role = (currentUser && currentUser.role) || "Operator";
+  const perms = (state.rolePermissions && state.rolePermissions[role]) || DEFAULT_ROLE_PERMISSIONS[role] || { home: true, scan: true, upload: false, reports: true, admin: false };
+  let firstAllowed = null;
+  MOBILE_TABS.forEach(t => {
+    const allowed = (t.key === "admin" && role === "Admin") ? true : !!perms[t.key];
+    const navBtn = document.querySelector(`.nav-btn[data-tab="${t.key}"]`);
+    if (navBtn) navBtn.style.display = allowed ? "flex" : "none";
+    document.querySelectorAll(`[data-req-tab="${t.key}"]`).forEach(el => {
+      el.style.display = allowed ? "" : "none";
+    });
+    if (allowed && !firstAllowed) firstAllowed = t.key;
+  });
+  const activeNav = document.querySelector(".nav-btn.active");
+  if (activeNav && activeNav.style.display === "none" && firstAllowed) {
+    openTab(firstAllowed);
+  }
+}
+
+function renderRolePermissionChecklist() {
+  const rSel = document.getElementById("admPermRoleSelect");
+  const box = document.getElementById("admPermChecklist");
+  if (!rSel || !box) return;
+  const rname = rSel.value || "Operator";
+  const perms = (state.rolePermissions && state.rolePermissions[rname]) || DEFAULT_ROLE_PERMISSIONS[rname] || { home: true, scan: true, upload: false, reports: true, admin: false };
+  box.innerHTML = MOBILE_TABS.map(t => {
+    const isLockedAdmin = (t.key === "admin" && rname === "Admin");
+    const checked = isLockedAdmin ? true : !!perms[t.key];
+    return `<label style="display:flex; align-items:center; gap:6px; font-size:12px; font-weight:700; background:#F8FAFC; border:1px solid #CBD5E1; border-radius:7px; padding:8px;">
+      <input type="checkbox" data-perm-tab="${t.key}" ${checked ? "checked" : ""} ${isLockedAdmin ? "disabled" : ""} />
+      <span>${t.title}</span>
+    </label>`;
+  }).join("");
+}
+
+document.getElementById("admPermRoleSelect").addEventListener("change", renderRolePermissionChecklist);
+
+document.getElementById("btnAdmAllowAllPerms").addEventListener("click", () => {
+  document.querySelectorAll("#admPermChecklist input[type=checkbox]").forEach(cb => { cb.checked = true; });
+});
+
+document.getElementById("btnAdmSavePerms").addEventListener("click", () => {
+  const rname = document.getElementById("admPermRoleSelect").value;
+  if (!rname) return;
+  state.rolePermissions = state.rolePermissions || {};
+  const obj = {};
+  document.querySelectorAll("#admPermChecklist input[type=checkbox]").forEach(cb => {
+    const k = cb.dataset.permTab;
+    obj[k] = (k === "admin" && rname === "Admin") ? true : cb.checked;
+  });
+  state.rolePermissions[rname] = obj;
+  saveState();
+  applyRoleTabAccess();
+  alert(`Updated module & tab access for role '${rname}'.`);
+});
+
+/* ADMIN MANAGEMENT */
+function renderAdminTables() {
+  const rSel = document.getElementById("admPermRoleSelect");
+  if (rSel) {
+    const prev = rSel.value;
+    rSel.innerHTML = "";
+    state.roles.forEach(r => rSel.appendChild(new Option(r.role_name, r.role_name)));
+    if (prev && state.roles.some(r => r.role_name === prev)) rSel.value = prev;
+    renderRolePermissionChecklist();
+  }
+  document.getElementById("admPlantsTable").innerHTML = buildHtmlTable(
+    state.plants.map(p => ({ Code: p.plant_code, Plant_Name: p.plant_name })), "No plants"
+  );
+  document.getElementById("admMachinesTable").innerHTML = buildHtmlTable(
+    state.machines.map(m => ({ ID: m.machine_id, Name: m.machine_name, Plant: m.plant_code, Op: m.op_code || "" })), "No machines"
+  );
+  document.getElementById("admUsersTable").innerHTML = buildHtmlTable(
+    state.users.map(u => ({
+      ID: u.user_id,
+      Name: u.full_name,
+      Role: u.role,
+      Plants: (Array.isArray(u.allowed_plants) && u.allowed_plants.length) ? u.allowed_plants.join(", ") : "ALL"
+    })), "No users"
+  );
+  const puSel = document.getElementById("admPlantUserSelect");
+  if (puSel) {
+    const prevU = puSel.value;
+    puSel.innerHTML = "";
+    state.users.forEach(u => puSel.appendChild(new Option(`${u.user_id} — ${u.full_name} (${u.role})`, u.user_id)));
+    if (prevU && state.users.some(u => u.user_id === prevU)) puSel.value = prevU;
+    renderUserPlantChecklist();
+  }
+}
+
+function renderUserPlantChecklist() {
+  const uSel = document.getElementById("admPlantUserSelect");
+  const box = document.getElementById("admUserPlantsChecklist");
+  if (!uSel || !box) return;
+  const uid = uSel.value;
+  const usr = state.users.find(u => u.user_id === uid);
+  const allowed = new Set((usr && Array.isArray(usr.allowed_plants) && usr.allowed_plants.length)
+    ? usr.allowed_plants
+    : state.plants.map(p => p.plant_code));
+  box.innerHTML = state.plants.map(p => {
+    const chk = allowed.has(p.plant_code) ? "checked" : "";
+    return `<label style="display:flex; align-items:center; gap:6px; font-size:11.5px; font-weight:700; background:#F8FAFC; border:1px solid #CBD5E1; border-radius:7px; padding:7px;">
+      <input type="checkbox" data-user-plant="${p.plant_code}" ${chk} />
+      <span>${p.plant_code}</span>
+    </label>`;
+  }).join("");
+}
+
+document.getElementById("admPlantUserSelect").addEventListener("change", renderUserPlantChecklist);
+
+document.getElementById("btnAdmAllowAllUserPlants").addEventListener("click", () => {
+  document.querySelectorAll("#admUserPlantsChecklist input[type=checkbox]").forEach(cb => { cb.checked = true; });
+});
+
+document.getElementById("btnAdmSaveUserPlants").addEventListener("click", () => {
+  const uid = document.getElementById("admPlantUserSelect").value;
+  const usr = state.users.find(u => u.user_id === uid);
+  if (!usr) return;
+  const selected = [];
+  document.querySelectorAll("#admUserPlantsChecklist input[type=checkbox]").forEach(cb => {
+    if (cb.checked) selected.push(cb.dataset.userPlant);
+  });
+  if (!selected.length) {
+    alert("Select at least one plant for this user.");
+    return;
+  }
+  usr.allowed_plants = selected;
+  if (currentUser && currentUser.user_id === usr.user_id) {
+    currentUser.allowed_plants = selected;
+  }
+  saveState();
+  syncSelectors();
+  refreshAll();
+  renderAdminTables();
+  alert(`Updated plant access for ${usr.user_id} (${selected.join(", ")}).`);
+});
+
+
+document.getElementById("btnAdmSavePlant").addEventListener("click", () => {
+  const code = document.getElementById("admPlantCode").value.trim();
+  const name = document.getElementById("admPlantName").value.trim();
+  if (!code || !name) return;
+  const idx = state.plants.findIndex(p => p.plant_code === code);
+  if (idx >= 0) state.plants[idx].plant_name = name; else state.plants.push({ plant_code: code, plant_name: name });
+  saveState(); syncSelectors(); renderAdminTables(); refreshAll();
+});
+
+document.getElementById("btnAdmSaveMch").addEventListener("click", () => {
+  const id = document.getElementById("admMchId").value.trim();
+  const name = document.getElementById("admMchName").value.trim();
+  const plant = document.getElementById("admMchPlant").value;
+  const op = document.getElementById("admMchOp").value;
+  if (!id || !name) return;
+  const idx = state.machines.findIndex(m => m.machine_id === id);
+  const obj = { machine_id: id, machine_name: name, plant_code: plant, op_code: op };
+  if (idx >= 0) state.machines[idx] = obj; else state.machines.push(obj);
+  saveState(); syncSelectors(); renderAdminTables();
+});
+
+document.getElementById("btnAdmDelMch").addEventListener("click", () => {
+  const id = document.getElementById("admMchId").value.trim();
+  state.machines = state.machines.filter(m => m.machine_id !== id);
+  saveState(); syncSelectors(); renderAdminTables();
+});
+
+document.getElementById("btnAdmSaveRole").addEventListener("click", () => {
+  const rname = document.getElementById("admRoleName").value.trim();
+  const rdesc = document.getElementById("admRoleDesc").value.trim();
+  if (!rname) return;
+  const idx = state.roles.findIndex(r => r.role_name === rname);
+  if (idx >= 0) state.roles[idx].description = rdesc; else state.roles.push({ role_name: rname, description: rdesc });
+  saveState(); syncSelectors(); renderAdminTables();
+});
+
+document.getElementById("btnAdmDelRole").addEventListener("click", () => {
+  const rname = document.getElementById("admRoleName").value.trim();
+  if (["Admin", "Supervisor", "Operator"].includes(rname)) { alert("Core role cannot be deleted."); return; }
+  state.roles = state.roles.filter(r => r.role_name !== rname);
+  saveState(); syncSelectors(); renderAdminTables();
+});
+
+document.getElementById("btnAdmSaveUser").addEventListener("click", () => {
+  const uid = document.getElementById("admUserId").value.trim();
+  const uname = document.getElementById("admUserName").value.trim();
+  const role = document.getElementById("admUserRole").value;
+  const pw = document.getElementById("admUserPass").value.trim() || "1234";
+  if (!uid || !uname) return;
+  const idx = state.users.findIndex(u => u.user_id === uid);
+  const existingUser = state.users.find(u => u.user_id === uid);
+  const obj = {
+    user_id: uid,
+    full_name: uname,
+    role,
+    password: pw,
+    active: 1,
+    allowed_plants: (existingUser && Array.isArray(existingUser.allowed_plants) && existingUser.allowed_plants.length)
+      ? existingUser.allowed_plants
+      : state.plants.map(p => p.plant_code)
+  };
+  if (idx >= 0) state.users[idx] = obj; else state.users.push(obj);
+  saveState(); syncSelectors(); renderAdminTables();
+});
+
+document.getElementById("btnAdmDelUser").addEventListener("click", () => {
+  const uid = document.getElementById("admUserId").value.trim();
+  if (uid === "ADMIN01") { alert("ADMIN01 cannot be deleted."); return; }
+  state.users = state.users.filter(u => u.user_id !== uid);
+  saveState(); syncSelectors(); renderAdminTables();
+});
+
+function applyAdminLogAction(mode) {
+  if (currentUser.role !== "Admin") { alert("Admin only."); return; }
+  const lid = parseInt(document.getElementById("admRevLogId").value, 10);
+  const reason = document.getElementById("admRevReason").value.trim();
+  if (!lid || !reason) { alert("Enter Log ID and mandatory reason."); return; }
+  const entry = state.logs.find(l => l.log_id === lid);
+  if (!entry) { alert("Log not found."); return; }
+  if (mode === "REVERT") {
+    entry.status = "REVERTED";
+  } else {
+    entry.achieved_len = parseFloat(document.getElementById("admRevQty").value || "0") || 0;
+    entry.status = "MODIFIED";
+  }
+  entry.admin_reason = reason;
+  entry.admin_user = currentUser.user_id;
+  saveState();
+  refreshAll();
+  alert(`Log #${lid} updated (${mode}).`);
+}
+
+document.getElementById("btnAdmRevert").addEventListener("click", () => applyAdminLogAction("REVERT"));
+document.getElementById("btnAdmModify").addEventListener("click", () => applyAdminLogAction("MODIFY"));
+
+document.getElementById("globalPlantSelect").addEventListener("change", refreshAll);
+document.getElementById("btnRefreshAll").addEventListener("click", refreshAll);
+
+const existingActive = state.shifts.find(s => s.status === "ACTIVE");
+if (existingActive) activeShiftId = existingActive.shift_id;
+
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("sw.js").catch(() => {});
+}
+
+// Forgot / Reset Password flow on login screen
+document.getElementById("btnShowResetPw").addEventListener("click", () => {
+  const panel = document.getElementById("resetPwPanel");
+  const prefUid = document.getElementById("loginUserId").value.trim().toUpperCase();
+  if (prefUid) document.getElementById("resetUserId").value = prefUid;
+  document.getElementById("resetPwMsg").style.color = "#DC2626";
+  document.getElementById("resetPwMsg").textContent = "";
+  panel.classList.remove("hidden");
+});
+
+document.getElementById("btnCancelResetPw").addEventListener("click", () => {
+  document.getElementById("resetPwPanel").classList.add("hidden");
+  document.getElementById("resetPwMsg").textContent = "";
+});
+
+document.getElementById("btnConfirmResetPw").addEventListener("click", () => {
+  const uid = document.getElementById("resetUserId").value.trim().toUpperCase();
+  const fullName = document.getElementById("resetFullName").value.trim().toLowerCase();
+  const newPw = document.getElementById("resetNewPw").value.trim();
+  const confPw = document.getElementById("resetConfirmPw").value.trim();
+  const msgEl = document.getElementById("resetPwMsg");
+
+  msgEl.style.color = "#DC2626";
+  if (!uid || !fullName || !newPw || !confPw) {
+    msgEl.textContent = "Please fill User ID, Full Name, New Password, and Confirm Password.";
+    return;
+  }
+  if (newPw.length < 4) {
+    msgEl.textContent = "New password must be at least 4 characters.";
+    return;
+  }
+  if (newPw !== confPw) {
+    msgEl.textContent = "New Password and Confirm Password do not match.";
+    return;
+  }
+
+  const usr = state.users.find(u => u.active !== 0 && String(u.user_id).toUpperCase() === uid);
+  if (!usr) {
+    msgEl.textContent = `User ID '${uid}' not found.`;
+    return;
+  }
+  if (String(usr.full_name || "").trim().toLowerCase() !== fullName) {
+    msgEl.textContent = "Full Name does not match this User ID.";
+    return;
+  }
+
+  usr.password = newPw;
+  saveState();
+  msgEl.style.color = "#15803D";
+  msgEl.textContent = `Password updated for ${usr.user_id}. You can now sign in.`;
+  document.getElementById("loginUserId").value = usr.user_id;
+  document.getElementById("loginPassword").value = "";
+  document.getElementById("resetFullName").value = "";
+  document.getElementById("resetNewPw").value = "";
+  document.getElementById("resetConfirmPw").value = "";
+});
+
+// Manual credential login initialized
+</script>
+</body>
+</html>
