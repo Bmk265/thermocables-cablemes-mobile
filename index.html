@@ -318,7 +318,7 @@
 <div id="appShell" class="hidden">
   <div class="top-header">
     <div class="top-left">
-      <div class="top-logo"><img src="assets/thermocables_logo.png" alt="Logo" /></div>
+      <div class="top-logo"><img id="topHeaderLogo" src="./assets/thermocables_logo.png" alt="Logo" onerror="if(!this.dataset.fb){this.dataset.fb='1';this.src='assets/thermocables_logo.png';}else{this.onerror=null;this.style.display='none';}" /></div>
       <div style="min-width:0;">
         <div class="top-brand">THERMOCABLES MES</div>
         <div class="top-user" id="headerUserText">User</div>
@@ -405,6 +405,16 @@
         <div class="kpi-val" id="kpiCopperMonth" style="color:#78350F;">0.000 kg</div>
         <div class="kpi-sub" id="kpiCopperMonthSub">Outer sheath completed MTD</div>
       </div>
+      <div class="kpi-card" style="border-top-color:#DC2626; background:#FEF2F2;">
+        <div class="kpi-label">Copper Scrap (Today)</div>
+        <div class="kpi-val" id="kpiCopperScrapDay" style="color:#991B1B;">0.000 kg</div>
+        <div class="kpi-sub" id="kpiCopperScrapDaySub">Copper scrap today</div>
+      </div>
+      <div class="kpi-card" style="border-top-color:#7F1D1D; background:#FEE2E2;">
+        <div class="kpi-label">Copper Scrap (Month)</div>
+        <div class="kpi-val" id="kpiCopperScrapMonth" style="color:#7F1D1D;">0.000 kg</div>
+        <div class="kpi-sub" id="kpiCopperScrapMonthSub">Copper scrap MTD</div>
+      </div>
     </div>
 
     <div class="section-card">
@@ -440,7 +450,17 @@
     <div class="section-card">
       <div class="section-title">
         <span>Job Card &amp; Stage Gate Scan</span>
-        <button type="button" class="btn btn-sm btn-teal" id="btnOpenCameraScan">&#128247; Camera Scan</button>
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          <button type="button" class="btn btn-sm btn-navy" id="btnShiftHistory">History</button>
+          <button type="button" class="btn btn-sm btn-teal" id="btnOpenCameraScan">&#128247; Camera Scan</button>
+        </div>
+      </div>
+      <div id="shiftHistoryPanel" class="hidden" style="margin-bottom:10px; border:1px solid #CBD5E1; border-radius:8px; padding:8px; background:#F8FAFC;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+          <span id="shiftHistoryTitle" style="font-size:12px; font-weight:800; color:#0F172A;">My Shift Entries</span>
+          <button type="button" class="btn btn-sm" style="background:#475569; padding:4px 8px; font-size:11px;" id="btnCloseShiftHistory">Hide</button>
+        </div>
+        <div class="tbl-wrap" id="shiftHistoryTable"></div>
       </div>
       <div id="cameraScannerBox" class="hidden" style="margin-bottom:10px; background:#0F172A; border-radius:8px; padding:8px; text-align:center;">
         <video id="cameraPreview" playsinline muted style="width:100%; max-height:210px; border-radius:6px; background:#000;"></video>
@@ -532,10 +552,7 @@
     <div class="section-card">
       <div class="section-title">
         <span>Operational Reports</span>
-        <div style="display:flex; gap:6px; flex-wrap:wrap;">
-          <button type="button" class="btn btn-sm btn-amber" id="btnCopperScrapReport">Copper &amp; Scrap %</button>
-          <button type="button" class="btn btn-sm btn-green" id="btnExportActiveReport">Export CSV</button>
-        </div>
+        <button type="button" class="btn btn-sm btn-green" id="btnExportActiveReport">Export CSV</button>
       </div>
       <div class="field">
         <select id="reportTypeSelect">
@@ -546,6 +563,32 @@
           <option value="scrap">Scrap &amp; Isolated Conductor Weight (kg)</option>
           <option value="copper_scrap">Copper Consumption &amp; Scrap % (Daily &amp; Monthly)</option>
         </select>
+      </div>
+      <div class="row-2">
+        <div class="field">
+          <label>Month Filter</label>
+          <select id="reportMonthSelect">
+            <option value="ALL">All Months</option>
+            <option value="01">January (01)</option>
+            <option value="02">February (02)</option>
+            <option value="03">March (03)</option>
+            <option value="04">April (04)</option>
+            <option value="05">May (05)</option>
+            <option value="06">June (06)</option>
+            <option value="07">July (07)</option>
+            <option value="08">August (08)</option>
+            <option value="09">September (09)</option>
+            <option value="10">October (10)</option>
+            <option value="11">November (11)</option>
+            <option value="12">December (12)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Year Filter</label>
+          <select id="reportYearSelect">
+            <option value="ALL">All Years</option>
+          </select>
+        </div>
       </div>
       <div id="copperScrapSummaryBox" class="banner-box banner-info hidden" style="margin-bottom:10px;"></div>
       <div class="tbl-wrap" id="reportTableWrap"></div>
@@ -617,6 +660,19 @@
         <button type="button" class="btn" id="btnAdmDelUser">Delete User</button>
       </div>
       <div class="tbl-wrap" id="admUsersTable" style="margin-top:10px;"></div>
+
+      <div style="margin-top:14px; padding-top:12px; border-top:1px solid #E2E8F0;">
+        <div class="section-title" style="margin-bottom:8px;">User Plant Access Control</div>
+        <div class="field">
+          <label>Select User</label>
+          <select id="admPlantUserSelect"></select>
+        </div>
+        <div id="admUserPlantsChecklist" style="display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:10px;"></div>
+        <div class="row-2">
+          <button type="button" class="btn btn-teal" id="btnAdmSaveUserPlants">Save Plant Access</button>
+          <button type="button" class="btn btn-navy" id="btnAdmAllowAllUserPlants">All Plants</button>
+        </div>
+      </div>
     </div>
 
     <div class="section-card">
@@ -717,13 +773,15 @@ function loadState() {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
-      // Merge default plants so all 7 Thermocables plants are always present
       const pMap = new Map(DEFAULT_PLANTS.map(p => [p.plant_code, p]));
       (parsed.plants || []).forEach(p => pMap.set(p.plant_code, p));
       parsed.plants = Array.from(pMap.values());
       parsed.roles = parsed.roles && parsed.roles.length ? parsed.roles : DEFAULT_ROLES;
       parsed.rolePermissions = parsed.rolePermissions || JSON.parse(JSON.stringify(DEFAULT_ROLE_PERMISSIONS));
-      parsed.users = parsed.users && parsed.users.length ? parsed.users : DEFAULT_USERS;
+      parsed.users = (parsed.users && parsed.users.length ? parsed.users : DEFAULT_USERS).map(u => ({
+        ...u,
+        allowed_plants: Array.isArray(u.allowed_plants) && u.allowed_plants.length ? u.allowed_plants : DEFAULT_PLANTS.map(p => p.plant_code)
+      }));
       parsed.machines = parsed.machines && parsed.machines.length ? parsed.machines : DEFAULT_MACHINES;
       parsed.jobs = parsed.jobs || [];
       parsed.shifts = parsed.shifts || [];
@@ -738,7 +796,7 @@ function loadState() {
     plants: DEFAULT_PLANTS,
     roles: DEFAULT_ROLES,
     rolePermissions: JSON.parse(JSON.stringify(DEFAULT_ROLE_PERMISSIONS)),
-    users: DEFAULT_USERS,
+    users: DEFAULT_USERS.map(u => ({ ...u, allowed_plants: DEFAULT_PLANTS.map(p => p.plant_code) })),
     machines: DEFAULT_MACHINES,
     jobs: [],
     shifts: [],
@@ -900,16 +958,22 @@ document.getElementById("btnSwitchUser").addEventListener("click", () => {
 });
 
 function syncSelectors() {
+  const allowedCodes = getCurrentUserAllowedPlants();
+  const visiblePlants = state.plants.filter(p => allowedCodes.includes(p.plant_code));
   const gPlant = document.getElementById("globalPlantSelect");
-  const prevPlant = gPlant.value || "ALL";
-  gPlant.innerHTML = '<option value="ALL">All Plants (Consolidated)</option>';
-  state.plants.forEach(p => {
-    const o = document.createElement("option");
-    o.value = p.plant_code;
-    o.textContent = `${p.plant_code} — ${p.plant_name}`;
-    gPlant.appendChild(o);
+  const prevPlant = gPlant.value || (visiblePlants.length === 1 ? visiblePlants[0].plant_code : "ALL");
+  gPlant.innerHTML = "";
+  if (visiblePlants.length > 1 || (currentUser && currentUser.role === "Admin")) {
+    gPlant.appendChild(new Option("All Assigned Plants", "ALL"));
+  }
+  visiblePlants.forEach(p => {
+    gPlant.appendChild(new Option(`${p.plant_code} — ${p.plant_name}`, p.plant_code));
   });
-  gPlant.value = prevPlant;
+  if ([...gPlant.options].some(o => o.value === prevPlant)) {
+    gPlant.value = prevPlant;
+  } else if (gPlant.options.length > 0) {
+    gPlant.value = gPlant.options[0].value;
+  }
 
   const uPlant = document.getElementById("uploadPlantSelect");
   uPlant.innerHTML = "";
@@ -960,9 +1024,20 @@ function openTab(tabName) {
   if (tabName === "admin") renderAdminTables();
 }
 
+function getCurrentUserAllowedPlants() {
+  if (!currentUser) return state.plants.map(p => p.plant_code);
+  if (currentUser.role === "Admin") return state.plants.map(p => p.plant_code);
+  if (Array.isArray(currentUser.allowed_plants) && currentUser.allowed_plants.length) {
+    return currentUser.allowed_plants;
+  }
+  return state.plants.map(p => p.plant_code);
+}
+
 function getFilteredJobs() {
+  const allowed = new Set(getCurrentUserAllowedPlants());
+  const baseJobs = state.jobs.filter(j => allowed.has(j.plant_code));
   const p = document.getElementById("globalPlantSelect").value;
-  return p === "ALL" ? state.jobs : state.jobs.filter(j => j.plant_code === p);
+  return (!p || p === "ALL") ? baseJobs : baseJobs.filter(j => j.plant_code === p);
 }
 
 function getStageCompleted(jobNumber, opCode) {
@@ -1017,31 +1092,47 @@ function refreshAll() {
   document.getElementById("kpiScrap").textContent = `${fmtNum(scrapM)} m | ${scrapKg.toFixed(3)} kg`;
   document.getElementById("kpiOtd").textContent = `${otdPct}% (${hitCount}/${jobs.length})`;
 
-  // Copper consumption (kg) for cables with Outer Sheath (6600) logged Today & Whole Month
-  const monthPrefix = todayStr.slice(0, 7); // YYYY-MM
+  const monthPrefix = todayStr.slice(0, 7);
   const jobMap = new Map(jobs.map(j => [j.job_number, j]));
   let cuDayKg = 0, cuDayM = 0;
   let cuMonthKg = 0, cuMonthM = 0;
+  let cuScrapDayKg = 0, cuScrapDayM = 0;
+  let cuScrapMonthKg = 0, cuScrapMonthM = 0;
   activeLogs.forEach(l => {
-    if (l.op_code !== "6600") return;
     const j = jobMap.get(l.job_number);
     if (!j || !isCopperJob(j)) return;
     const logDate = String(l.created_at || "").slice(0, 10);
-    const len = Number(l.achieved_len || 0);
-    const kg = calcCopperKg(j, len);
+    const scrLen = Number(l.scrap_len || 0);
+    const scrKg = calcCopperKg(j, scrLen);
     if (logDate.startsWith(monthPrefix)) {
-      cuMonthKg += kg;
-      cuMonthM += len;
+      cuScrapMonthKg += scrKg;
+      cuScrapMonthM += scrLen;
     }
     if (logDate === todayStr) {
-      cuDayKg += kg;
-      cuDayM += len;
+      cuScrapDayKg += scrKg;
+      cuScrapDayM += scrLen;
+    }
+    if (l.op_code === "6600") {
+      const len = Number(l.achieved_len || 0);
+      const kg = calcCopperKg(j, len);
+      if (logDate.startsWith(monthPrefix)) {
+        cuMonthKg += kg;
+        cuMonthM += len;
+      }
+      if (logDate === todayStr) {
+        cuDayKg += kg;
+        cuDayM += len;
+      }
     }
   });
   document.getElementById("kpiCopperDay").textContent = `${cuDayKg.toFixed(3)} kg`;
   document.getElementById("kpiCopperDaySub").textContent = `Outer done today (${todayStr}): ${fmtNum(cuDayM)} m`;
   document.getElementById("kpiCopperMonth").textContent = `${cuMonthKg.toFixed(3)} kg`;
   document.getElementById("kpiCopperMonthSub").textContent = `Outer done (${monthPrefix}): ${fmtNum(cuMonthM)} m`;
+  document.getElementById("kpiCopperScrapDay").textContent = `${cuScrapDayKg.toFixed(3)} kg`;
+  document.getElementById("kpiCopperScrapDaySub").textContent = `Scrap today (${todayStr}): ${fmtNum(cuScrapDayM)} m`;
+  document.getElementById("kpiCopperScrapMonth").textContent = `${cuScrapMonthKg.toFixed(3)} kg`;
+  document.getElementById("kpiCopperScrapMonthSub").textContent = `Scrap (${monthPrefix}): ${fmtNum(cuScrapMonthM)} m`;
 
   document.getElementById("homeFulfillPct").textContent = `${fulfillPct}%`;
   document.getElementById("homeProgressFill").style.width = `${fulfillPct}%`;
@@ -1237,8 +1328,8 @@ document.getElementById("btnOpenCameraScan").addEventListener("click", async () 
   }
 });
 
-const TOL_POS = 0.10; // +10% positive tolerance ceiling
-const TOL_NEG = 0.10; // -10% negative tolerance completion threshold (90%)
+const TOL_POS = 0.10;
+const TOL_NEG = 0.10;
 
 function extractSetIndex(setTag) {
   const m = String(setTag || "").match(/-(\d+)(?:\s*\(|$|-|\s*\[)/);
@@ -1411,7 +1502,6 @@ document.getElementById("btnSubmitProduction").addEventListener("click", () => {
   const remarks = document.getElementById("scanRemarksInput").value.trim();
   const routeIdx = (job.route || []).findIndex(r => r.op_code === stage.op_code);
 
-  // 1. Hard block if achieved length exceeds +10% tolerance cap on this Set (unless explicit rework/override remark)
   if (cleanSet && setPlan > 0 && achieved > (setTolRemaining + 0.01) && !remarks) {
     alert(
       `BLOCKED (+10% Set Tolerance Limit):\n` +
@@ -1422,7 +1512,6 @@ document.getElementById("btnSubmitProduction").addEventListener("click", () => {
     return;
   }
 
-  // 2. Hard block if achieved length exceeds +10% tolerance cap on Overall Job Qty
   if (jobPlan > 0 && achieved > (jobTolRemaining + 0.01) && !remarks) {
     alert(
       `BLOCKED (+10% Overall Job Tolerance Limit):\n` +
@@ -1433,7 +1522,6 @@ document.getElementById("btnSubmitProduction").addEventListener("click", () => {
     return;
   }
 
-  // 3. Before-stage stock check for downstream stages
   if (routeIdx > 0 && (achieved + scrap) > (avail + 0.01) && !remarks) {
     alert(`Blocked: Entered total (${(achieved + scrap).toFixed(2)} m) exceeds Before-Stage Available Stock (${avail.toFixed(2)} m). Only scanned sets in before-stage can advance unless Supervisor override remarks are entered.`);
     return;
@@ -1469,8 +1557,48 @@ document.getElementById("btnSubmitProduction").addEventListener("click", () => {
   refreshAll();
   lastValidatedContext = null;
   document.getElementById("scanScrapInput").value = "0";
+  const histPanel = document.getElementById("shiftHistoryPanel");
+  if (histPanel && !histPanel.classList.contains("hidden")) renderShiftHistory();
   alert(`Log #${logEntry.log_id} saved! Scrap: ${scrap} m | Conductor Scrap: ${condScrapKg.toFixed(4)} kg`);
 });
+
+function renderShiftHistory() {
+  const panel = document.getElementById("shiftHistoryPanel");
+  const titleEl = document.getElementById("shiftHistoryTitle");
+  const wrap = document.getElementById("shiftHistoryTable");
+  if (!panel || !wrap) return;
+  const activeSh = getActiveShift();
+  const opId = (activeSh && activeSh.operator_id) || (currentUser && currentUser.user_id) || "";
+  const rows = state.logs
+    .filter(l => l.status !== "REVERTED" && (activeSh ? l.shift_id === activeSh.shift_id : l.operator_id === opId))
+    .slice().reverse()
+    .map(l => ({
+      ID: l.log_id,
+      Job: l.job_number,
+      Stage: l.op_code,
+      Set: l.set_no,
+      Ach_m: fmtNum(l.achieved_len),
+      Scrap_m: fmtNum(l.scrap_len),
+      Time: String(l.created_at || "").slice(11, 19)
+    }));
+  if (titleEl) {
+    titleEl.textContent = activeSh
+      ? `Shift #${activeSh.shift_id} Entries (${rows.length})`
+      : `Recent Entries for ${opId || "Operator"} (${rows.length})`;
+  }
+  wrap.innerHTML = buildHtmlTable(rows, activeSh ? "No entries logged in this shift yet." : "No recent shift entries found.");
+}
+
+document.getElementById("btnShiftHistory").addEventListener("click", () => {
+  const panel = document.getElementById("shiftHistoryPanel");
+  panel.classList.toggle("hidden");
+  if (!panel.classList.contains("hidden")) renderShiftHistory();
+});
+
+document.getElementById("btnCloseShiftHistory").addEventListener("click", () => {
+  document.getElementById("shiftHistoryPanel").classList.add("hidden");
+});
+
 
 /* MASTER UPLOAD & DEMO DATA */
 document.getElementById("btnLoadSampleData").addEventListener("click", () => {
@@ -1515,394 +1643,3 @@ document.getElementById("btnLoadSampleData").addEventListener("click", () => {
 document.getElementById("btnImportMaster").addEventListener("click", () => {
   const fileInput = document.getElementById("masterFileInput");
   const targetPlant = document.getElementById("uploadPlantSelect").value;
-  if (!fileInput.files.length) {
-    alert("Please choose a CSV file (or click '+ Load Demo Cable Jobs').");
-    return;
-  }
-  const file = fileInput.files[0];
-  const reader = new FileReader();
-  reader.onload = () => {
-    const text = String(reader.result || "");
-    const lines = text.split(/\r?\n/).filter(l => l.trim());
-    if (lines.length < 2) { alert("File appears empty."); return; }
-    const headers = lines[0].split(",").map(h => h.trim().replace(/^"|"$/g, ""));
-    let count = 0;
-    for (let i = 1; i < lines.length; i++) {
-      const vals = lines[i].split(",").map(v => v.trim().replace(/^"|"$/g, ""));
-      const rec = {};
-      headers.forEach((h, idx) => rec[h] = vals[idx] || "");
-      const so = rec["TCL_DomFirm_Quot"] || rec["Sales Order"] || "";
-      const itemNo = parseInt(rec["Item No"] || "1", 10) || 1;
-      if (!so) continue;
-      const job = {
-        job_number: `${so}-${itemNo}`,
-        plant_code: targetPlant,
-        sales_order_no: so,
-        item_no: itemNo,
-        customer_name: rec["Customer Name"] || "",
-        description: rec["Description"] || "",
-        planned_qty: parseFloat(rec["Planned Qty"] || rec["Order Quantity"] || "0") || 0,
-        unit_rate: parseFloat(rec["Unit Rate"] || "0") || 0,
-        readiness_date: rec["Readiness Date"] || "",
-        cable_type: rec["VC_IC_CABLE_TYPE"] || "",
-        total_cores: parseInt(rec["VC_NO_OF_CORES"] || "1", 10) || 1,
-        cond_size: parseFloat(rec["VC_COND_SIZE"] || "2.5") || 2.5,
-        cond_matr: rec["VC_COND_MATR"] || "COPPER",
-        insl_matr: rec["VC_INSL_MATR"] || "",
-        insl_color: rec["VC_INSL_COLOR"] || "",
-        inner1_matr: rec["VC_INR_SHEATH_MATERIAL"] || "",
-        gi_matr: rec["VC_ARM_MATR & SIZE"] || "",
-        outer_matr: rec["VC_OUT_SHEATH_MATERIAL"] || "",
-        cut_lengths_spec: rec["Cut Lengths Spec"] || "",
-      };
-      job.route = buildRouteForJob(job);
-      job.sets = buildSetsForJob(job);
-      const existing = state.jobs.findIndex(x => x.job_number === job.job_number);
-      if (existing >= 0) state.jobs[existing] = job; else state.jobs.push(job);
-      count++;
-    }
-    saveState();
-    refreshAll();
-    document.getElementById("uploadResultBanner").className = "banner-box banner-ok";
-    document.getElementById("uploadResultBanner").textContent = `Imported ${count} job(s) into Plant ${targetPlant}.`;
-  };
-  reader.readAsText(file);
-});
-
-/* REPORTS */
-let currentReportRows = [];
-function renderReportTable() {
-  const type = document.getElementById("reportTypeSelect").value;
-  const jobs = getFilteredJobs();
-  const activeLogs = state.logs.filter(l => l.status !== "REVERTED");
-  let rows = [];
-  let hl = null;
-
-  if (type === "wip") {
-    rows = jobs.map(j => {
-      const osDone = activeLogs.filter(l => l.job_number === j.job_number && l.op_code === "6600").reduce((s, x) => s + Number(x.achieved_len || 0), 0);
-      const disp = osDone >= 0.90 * Number(j.planned_qty || 0) && Number(j.planned_qty || 0) > 0 ? "FG Ready" : "In-Progress";
-      return { Job: j.job_number, Plant: j.plant_code, Customer: j.customer_name, Planned: fmtNum(j.planned_qty), OS_m: fmtNum(osDone), Status: disp };
-    });
-  } else if (type === "stock") {
-    jobs.forEach(j => {
-      const r = j.route || [];
-      for (let i = 1; i < r.length; i++) {
-        const prevDone = getStageCompleted(j.job_number, r[i - 1].op_code);
-        const currDone = getStageCompleted(j.job_number, r[i].op_code);
-        const avail = Math.max(0, prevDone - currDone);
-        if (avail > 0) {
-          rows.push({ Next_Stage: `${r[i].op_code} - ${r[i].op_name}`, Job: j.job_number, Avail_m: fmtNum(avail), Material: r[i].material || "-" });
-        }
-      }
-    });
-  } else if (type === "pending") {
-    hl = "pending";
-    rows = jobs.map(j => {
-      const osDone = activeLogs.filter(l => l.job_number === j.job_number && l.op_code === "6600").reduce((s, x) => s + Number(x.achieved_len || 0), 0);
-      const pQty = Number(j.planned_qty || 0);
-      const status = (pQty > 0 && osDone >= 0.90 * pQty) ? "Completed" : "Pending";
-      return { Readiness: j.readiness_date || "", Customer: j.customer_name || "", Job: j.job_number, Planned: fmtNum(pQty), Done: fmtNum(osDone), Pend: fmtNum(Math.max(0, pQty - osDone)), Status: status };
-    }).sort((a, b) => (a.Readiness || "9999").localeCompare(b.Readiness || "9999") || a.Customer.localeCompare(b.Customer));
-  } else if (type === "otd") {
-    hl = "otd";
-    const todayStr = new Date().toISOString().slice(0, 10);
-    rows = jobs.map(j => {
-      const osDone = activeLogs.filter(l => l.job_number === j.job_number && l.op_code === "6600").reduce((s, x) => s + Number(x.achieved_len || 0), 0);
-      const hit = (Number(j.planned_qty || 0) > 0 && osDone >= Number(j.planned_qty || 0) && (!j.readiness_date || todayStr <= j.readiness_date)) ? "Hit" : "Miss";
-      return { Job: j.job_number, Customer: j.customer_name, Readiness: j.readiness_date || "", Planned: fmtNum(j.planned_qty), Done: fmtNum(osDone), OTD: hit };
-    }).sort((a, b) => (a.OTD === "Hit" ? 0 : 1) - (b.OTD === "Hit" ? 0 : 1));
-  } else if (type === "scrap") {
-    rows = activeLogs.filter(l => Number(l.scrap_len || 0) > 0).map(l => ({
-      Log: l.log_id, Job: l.job_number, Stage: `${l.op_code}`, Scrap_m: Number(l.scrap_len).toFixed(2), Cond_kg: Number(l.cond_scrap_kg).toFixed(4), Machine: l.machine_id
-    }));
-  } else if (type === "copper_scrap") {
-    const todayStr = new Date().toISOString().slice(0, 10);
-    const monthPrefix = todayStr.slice(0, 7);
-    const jobMap = new Map(jobs.map(j => [j.job_number, j]));
-    const filteredCuLogs = activeLogs.filter(l => {
-      const j = jobMap.get(l.job_number);
-      return j && isCopperJob(j);
-    });
-
-    // Aggregate by Date (Daily) + compute Today & Whole Month totals
-    const byDate = new Map();
-    let dayOuterCuKg = 0, dayScrapCuKg = 0;
-    let monthOuterCuKg = 0, monthScrapCuKg = 0;
-
-    filteredCuLogs.forEach(l => {
-      const j = jobMap.get(l.job_number);
-      const d = String(l.created_at || todayStr).slice(0, 10);
-      if (!byDate.has(d)) {
-        byDate.set(d, { Date: d, Outer_m: 0, Outer_Cu_kg: 0, Scrap_m: 0, Cu_Scrap_kg: 0 });
-      }
-      const rec = byDate.get(d);
-      const ach = Number(l.achieved_len || 0);
-      const scr = Number(l.scrap_len || 0);
-      const scrKg = calcCopperKg(j, scr);
-      let outerKg = 0;
-      if (l.op_code === "6600") {
-        outerKg = calcCopperKg(j, ach);
-        rec.Outer_m += ach;
-        rec.Outer_Cu_kg += outerKg;
-      }
-      rec.Scrap_m += scr;
-      rec.Cu_Scrap_kg += scrKg;
-
-      if (d === todayStr) {
-        dayOuterCuKg += outerKg;
-        dayScrapCuKg += scrKg;
-      }
-      if (d.startsWith(monthPrefix)) {
-        monthOuterCuKg += outerKg;
-        monthScrapCuKg += scrKg;
-      }
-    });
-
-    const dayDenom = dayOuterCuKg + dayScrapCuKg;
-    const dayScrapPct = dayDenom > 0 ? ((dayScrapCuKg / dayDenom) * 100).toFixed(2) : "0.00";
-    const monthDenom = monthOuterCuKg + monthScrapCuKg;
-    const monthScrapPct = monthDenom > 0 ? ((monthScrapCuKg / monthDenom) * 100).toFixed(2) : "0.00";
-
-    const sumBox = document.getElementById("copperScrapSummaryBox");
-    if (sumBox) {
-      sumBox.classList.remove("hidden");
-      sumBox.innerHTML =
-        `<b>Today (${todayStr}):</b> Outer Copper = <b>${dayOuterCuKg.toFixed(3)} kg</b> | Copper Scrap = <b>${dayScrapCuKg.toFixed(3)} kg</b> | Scrap % = <b>${dayScrapPct}%</b><br/>` +
-        `<b>Whole Month (${monthPrefix}):</b> Outer Copper = <b>${monthOuterCuKg.toFixed(3)} kg</b> | Copper Scrap = <b>${monthScrapCuKg.toFixed(3)} kg</b> | Scrap % = <b>${monthScrapPct}%</b>`;
-    }
-
-    rows = Array.from(byDate.values())
-      .sort((a, b) => b.Date.localeCompare(a.Date))
-      .map(r => {
-        const denom = r.Outer_Cu_kg + r.Cu_Scrap_kg;
-        const pct = denom > 0 ? ((r.Cu_Scrap_kg / denom) * 100).toFixed(2) + "%" : "0.00%";
-        return {
-          Date: r.Date,
-          Outer_Done_m: fmtNum(r.Outer_m),
-          Outer_Cu_kg: r.Outer_Cu_kg.toFixed(3),
-          Scrap_m: fmtNum(r.Scrap_m),
-          Cu_Scrap_kg: r.Cu_Scrap_kg.toFixed(3),
-          "Scrap_%": pct
-        };
-      });
-
-    // Append Whole Month Total summary row at bottom
-    rows.push({
-      Date: `MONTH TOTAL (${monthPrefix})`,
-      Outer_Done_m: fmtNum(Array.from(byDate.values()).filter(x => x.Date.startsWith(monthPrefix)).reduce((s, x) => s + x.Outer_m, 0)),
-      Outer_Cu_kg: monthOuterCuKg.toFixed(3),
-      Scrap_m: fmtNum(Array.from(byDate.values()).filter(x => x.Date.startsWith(monthPrefix)).reduce((s, x) => s + x.Scrap_m, 0)),
-      Cu_Scrap_kg: monthScrapCuKg.toFixed(3),
-      "Scrap_%": `${monthScrapPct}%`
-    });
-  }
-
-  const sumBox = document.getElementById("copperScrapSummaryBox");
-  if (sumBox && type !== "copper_scrap") sumBox.classList.add("hidden");
-
-  currentReportRows = rows;
-  document.getElementById("reportTableWrap").innerHTML = buildHtmlTable(rows, "No report rows for current selection.", hl);
-}
-
-document.getElementById("reportTypeSelect").addEventListener("change", renderReportTable);
-document.getElementById("btnCopperScrapReport").addEventListener("click", () => {
-  document.getElementById("reportTypeSelect").value = "copper_scrap";
-  renderReportTable();
-});
-document.getElementById("btnExportActiveReport").addEventListener("click", () => exportRowsToCsv(currentReportRows, "CableMES_Mobile_Report.csv"));
-
-function exportViewCsv(kind) {
-  const rows = getFilteredJobs().map(j => ({
-    Job: j.job_number, Plant: j.plant_code, Customer: j.customer_name, Planned_Qty: j.planned_qty, Readiness_Date: j.readiness_date
-  }));
-  exportRowsToCsv(rows, `CableMES_${kind}.csv`);
-}
-
-function exportRowsToCsv(rows, filename) {
-  if (!rows || !rows.length) { alert("No data to export."); return; }
-  const cols = Object.keys(rows[0]);
-  const csv = [cols.join(","), ...rows.map(r => cols.map(c => `"${String(r[c] ?? "").replace(/"/g, '""')}"`).join(","))].join("\n");
-  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url; a.download = filename; a.click();
-  URL.revokeObjectURL(url);
-}
-
-/* ROLE & MODULE ACCESS CONTROLLER */
-function applyRoleTabAccess() {
-  const role = (currentUser && currentUser.role) || "Operator";
-  const perms = (state.rolePermissions && state.rolePermissions[role]) || DEFAULT_ROLE_PERMISSIONS[role] || { home: true, scan: true, upload: false, reports: true, admin: false };
-  let firstAllowed = null;
-  MOBILE_TABS.forEach(t => {
-    const allowed = (t.key === "admin" && role === "Admin") ? true : !!perms[t.key];
-    const navBtn = document.querySelector(`.nav-btn[data-tab="${t.key}"]`);
-    if (navBtn) navBtn.style.display = allowed ? "flex" : "none";
-    document.querySelectorAll(`[data-req-tab="${t.key}"]`).forEach(el => {
-      el.style.display = allowed ? "" : "none";
-    });
-    if (allowed && !firstAllowed) firstAllowed = t.key;
-  });
-  const activeNav = document.querySelector(".nav-btn.active");
-  if (activeNav && activeNav.style.display === "none" && firstAllowed) {
-    openTab(firstAllowed);
-  }
-}
-
-function renderRolePermissionChecklist() {
-  const rSel = document.getElementById("admPermRoleSelect");
-  const box = document.getElementById("admPermChecklist");
-  if (!rSel || !box) return;
-  const rname = rSel.value || "Operator";
-  const perms = (state.rolePermissions && state.rolePermissions[rname]) || DEFAULT_ROLE_PERMISSIONS[rname] || { home: true, scan: true, upload: false, reports: true, admin: false };
-  box.innerHTML = MOBILE_TABS.map(t => {
-    const isLockedAdmin = (t.key === "admin" && rname === "Admin");
-    const checked = isLockedAdmin ? true : !!perms[t.key];
-    return `<label style="display:flex; align-items:center; gap:6px; font-size:12px; font-weight:700; background:#F8FAFC; border:1px solid #CBD5E1; border-radius:7px; padding:8px;">
-      <input type="checkbox" data-perm-tab="${t.key}" ${checked ? "checked" : ""} ${isLockedAdmin ? "disabled" : ""} />
-      <span>${t.title}</span>
-    </label>`;
-  }).join("");
-}
-
-document.getElementById("admPermRoleSelect").addEventListener("change", renderRolePermissionChecklist);
-
-document.getElementById("btnAdmAllowAllPerms").addEventListener("click", () => {
-  document.querySelectorAll("#admPermChecklist input[type=checkbox]").forEach(cb => { cb.checked = true; });
-});
-
-document.getElementById("btnAdmSavePerms").addEventListener("click", () => {
-  const rname = document.getElementById("admPermRoleSelect").value;
-  if (!rname) return;
-  state.rolePermissions = state.rolePermissions || {};
-  const obj = {};
-  document.querySelectorAll("#admPermChecklist input[type=checkbox]").forEach(cb => {
-    const k = cb.dataset.permTab;
-    obj[k] = (k === "admin" && rname === "Admin") ? true : cb.checked;
-  });
-  state.rolePermissions[rname] = obj;
-  saveState();
-  applyRoleTabAccess();
-  alert(`Updated module & tab access for role '${rname}'.`);
-});
-
-/* ADMIN MANAGEMENT */
-function renderAdminTables() {
-  const rSel = document.getElementById("admPermRoleSelect");
-  if (rSel) {
-    const prev = rSel.value;
-    rSel.innerHTML = "";
-    state.roles.forEach(r => rSel.appendChild(new Option(r.role_name, r.role_name)));
-    if (prev && state.roles.some(r => r.role_name === prev)) rSel.value = prev;
-    renderRolePermissionChecklist();
-  }
-  document.getElementById("admPlantsTable").innerHTML = buildHtmlTable(
-    state.plants.map(p => ({ Code: p.plant_code, Plant_Name: p.plant_name })), "No plants"
-  );
-  document.getElementById("admMachinesTable").innerHTML = buildHtmlTable(
-    state.machines.map(m => ({ ID: m.machine_id, Name: m.machine_name, Plant: m.plant_code, Op: m.op_code || "" })), "No machines"
-  );
-  document.getElementById("admUsersTable").innerHTML = buildHtmlTable(
-    state.users.map(u => ({ ID: u.user_id, Name: u.full_name, Role: u.role })), "No users"
-  );
-}
-
-document.getElementById("btnAdmSavePlant").addEventListener("click", () => {
-  const code = document.getElementById("admPlantCode").value.trim();
-  const name = document.getElementById("admPlantName").value.trim();
-  if (!code || !name) return;
-  const idx = state.plants.findIndex(p => p.plant_code === code);
-  if (idx >= 0) state.plants[idx].plant_name = name; else state.plants.push({ plant_code: code, plant_name: name });
-  saveState(); syncSelectors(); renderAdminTables(); refreshAll();
-});
-
-document.getElementById("btnAdmSaveMch").addEventListener("click", () => {
-  const id = document.getElementById("admMchId").value.trim();
-  const name = document.getElementById("admMchName").value.trim();
-  const plant = document.getElementById("admMchPlant").value;
-  const op = document.getElementById("admMchOp").value;
-  if (!id || !name) return;
-  const idx = state.machines.findIndex(m => m.machine_id === id);
-  const obj = { machine_id: id, machine_name: name, plant_code: plant, op_code: op };
-  if (idx >= 0) state.machines[idx] = obj; else state.machines.push(obj);
-  saveState(); syncSelectors(); renderAdminTables();
-});
-
-document.getElementById("btnAdmDelMch").addEventListener("click", () => {
-  const id = document.getElementById("admMchId").value.trim();
-  state.machines = state.machines.filter(m => m.machine_id !== id);
-  saveState(); syncSelectors(); renderAdminTables();
-});
-
-document.getElementById("btnAdmSaveRole").addEventListener("click", () => {
-  const rname = document.getElementById("admRoleName").value.trim();
-  const rdesc = document.getElementById("admRoleDesc").value.trim();
-  if (!rname) return;
-  const idx = state.roles.findIndex(r => r.role_name === rname);
-  if (idx >= 0) state.roles[idx].description = rdesc; else state.roles.push({ role_name: rname, description: rdesc });
-  saveState(); syncSelectors(); renderAdminTables();
-});
-
-document.getElementById("btnAdmDelRole").addEventListener("click", () => {
-  const rname = document.getElementById("admRoleName").value.trim();
-  if (["Admin", "Supervisor", "Operator"].includes(rname)) { alert("Core role cannot be deleted."); return; }
-  state.roles = state.roles.filter(r => r.role_name !== rname);
-  saveState(); syncSelectors(); renderAdminTables();
-});
-
-document.getElementById("btnAdmSaveUser").addEventListener("click", () => {
-  const uid = document.getElementById("admUserId").value.trim();
-  const uname = document.getElementById("admUserName").value.trim();
-  const role = document.getElementById("admUserRole").value;
-  const pw = document.getElementById("admUserPass").value.trim() || "1234";
-  if (!uid || !uname) return;
-  const idx = state.users.findIndex(u => u.user_id === uid);
-  const obj = { user_id: uid, full_name: uname, role, password: pw, active: 1 };
-  if (idx >= 0) state.users[idx] = obj; else state.users.push(obj);
-  saveState(); syncSelectors(); renderAdminTables();
-});
-
-document.getElementById("btnAdmDelUser").addEventListener("click", () => {
-  const uid = document.getElementById("admUserId").value.trim();
-  if (uid === "ADMIN01") { alert("ADMIN01 cannot be deleted."); return; }
-  state.users = state.users.filter(u => u.user_id !== uid);
-  saveState(); syncSelectors(); renderAdminTables();
-});
-
-function applyAdminLogAction(mode) {
-  if (currentUser.role !== "Admin") { alert("Admin only."); return; }
-  const lid = parseInt(document.getElementById("admRevLogId").value, 10);
-  const reason = document.getElementById("admRevReason").value.trim();
-  if (!lid || !reason) { alert("Enter Log ID and mandatory reason."); return; }
-  const entry = state.logs.find(l => l.log_id === lid);
-  if (!entry) { alert("Log not found."); return; }
-  if (mode === "REVERT") {
-    entry.status = "REVERTED";
-  } else {
-    entry.achieved_len = parseFloat(document.getElementById("admRevQty").value || "0") || 0;
-    entry.status = "MODIFIED";
-  }
-  entry.admin_reason = reason;
-  entry.admin_user = currentUser.user_id;
-  saveState();
-  refreshAll();
-  alert(`Log #${lid} updated (${mode}).`);
-}
-
-document.getElementById("btnAdmRevert").addEventListener("click", () => applyAdminLogAction("REVERT"));
-document.getElementById("btnAdmModify").addEventListener("click", () => applyAdminLogAction("MODIFY"));
-
-document.getElementById("globalPlantSelect").addEventListener("change", refreshAll);
-document.getElementById("btnRefreshAll").addEventListener("click", refreshAll);
-
-const existingActive = state.shifts.find(s => s.status === "ACTIVE");
-if (existingActive) activeShiftId = existingActive.shift_id;
-
-if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("sw.js").catch(() => {});
-}
-// Manual credential login initialized
-</script>
-</body>
-</html>
