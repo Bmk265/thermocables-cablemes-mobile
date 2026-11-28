@@ -395,6 +395,16 @@
         <div class="kpi-val" id="kpiOtd" style="color:#4338CA;">0%</div>
         <div class="kpi-sub">On-time readiness</div>
       </div>
+      <div class="kpi-card" style="border-top-color:#B45309; background:#FFFBEB;">
+        <div class="kpi-label">Copper Used (Today)</div>
+        <div class="kpi-val" id="kpiCopperDay" style="color:#92400E;">0.000 kg</div>
+        <div class="kpi-sub" id="kpiCopperDaySub">Outer sheath completed today</div>
+      </div>
+      <div class="kpi-card" style="border-top-color:#78350F; background:#FEF3C7;">
+        <div class="kpi-label">Copper Used (Month)</div>
+        <div class="kpi-val" id="kpiCopperMonth" style="color:#78350F;">0.000 kg</div>
+        <div class="kpi-sub" id="kpiCopperMonthSub">Outer sheath completed MTD</div>
+      </div>
     </div>
 
     <div class="section-card">
@@ -522,7 +532,10 @@
     <div class="section-card">
       <div class="section-title">
         <span>Operational Reports</span>
-        <button type="button" class="btn btn-sm btn-green" id="btnExportActiveReport">Export CSV</button>
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          <button type="button" class="btn btn-sm btn-amber" id="btnCopperScrapReport">Copper &amp; Scrap %</button>
+          <button type="button" class="btn btn-sm btn-green" id="btnExportActiveReport">Export CSV</button>
+        </div>
       </div>
       <div class="field">
         <select id="reportTypeSelect">
@@ -531,8 +544,10 @@
           <option value="pending">Pending List (&plusmn;10% Tolerance, Readiness Date &rarr; Customer)</option>
           <option value="otd">Production OTD (Hit / Miss &amp; Day Delta)</option>
           <option value="scrap">Scrap &amp; Isolated Conductor Weight (kg)</option>
+          <option value="copper_scrap">Copper Consumption &amp; Scrap % (Daily &amp; Monthly)</option>
         </select>
       </div>
+      <div id="copperScrapSummaryBox" class="banner-box banner-info hidden" style="margin-bottom:10px;"></div>
       <div class="tbl-wrap" id="reportTableWrap"></div>
     </div>
   </div>
@@ -822,6 +837,17 @@ function buildSetsForJob(rec) {
   return setList;
 }
 
+function isCopperJob(job) {
+  return String((job && job.cond_matr) || "COPPER").toUpperCase().includes("COPPER");
+}
+
+function calcCopperKg(job, lenM) {
+  if (!job || !lenM || lenM <= 0 || !isCopperJob(job)) return 0;
+  const area = Number(job.cond_size || 2.5);
+  const cores = Number(job.total_cores || 1);
+  return Number((cores * (Number(lenM) / 1000.0) * area * 8.89).toFixed(4));
+}
+
 function calcConductorScrapKg(job, scrapLenM) {
   if (!scrapLenM || scrapLenM <= 0) return 0;
   const mat = String(job.cond_matr || "COPPER").toUpperCase();
@@ -857,6 +883,7 @@ document.getElementById("loginForm").addEventListener("submit", (e) => {
     document.getElementById("headerUserText").textContent = `${u.full_name} (${u.role})`;
     syncSelectors();
     applyRoleTabAccess();
+    updateShiftBanner();
     refreshAll();
   } else {
     document.getElementById("loginError").textContent = "Invalid User ID or Password.";
@@ -990,6 +1017,32 @@ function refreshAll() {
   document.getElementById("kpiScrap").textContent = `${fmtNum(scrapM)} m | ${scrapKg.toFixed(3)} kg`;
   document.getElementById("kpiOtd").textContent = `${otdPct}% (${hitCount}/${jobs.length})`;
 
+  // Copper consumption (kg) for cables with Outer Sheath (6600) logged Today & Whole Month
+  const monthPrefix = todayStr.slice(0, 7); // YYYY-MM
+  const jobMap = new Map(jobs.map(j => [j.job_number, j]));
+  let cuDayKg = 0, cuDayM = 0;
+  let cuMonthKg = 0, cuMonthM = 0;
+  activeLogs.forEach(l => {
+    if (l.op_code !== "6600") return;
+    const j = jobMap.get(l.job_number);
+    if (!j || !isCopperJob(j)) return;
+    const logDate = String(l.created_at || "").slice(0, 10);
+    const len = Number(l.achieved_len || 0);
+    const kg = calcCopperKg(j, len);
+    if (logDate.startsWith(monthPrefix)) {
+      cuMonthKg += kg;
+      cuMonthM += len;
+    }
+    if (logDate === todayStr) {
+      cuDayKg += kg;
+      cuDayM += len;
+    }
+  });
+  document.getElementById("kpiCopperDay").textContent = `${cuDayKg.toFixed(3)} kg`;
+  document.getElementById("kpiCopperDaySub").textContent = `Outer done today (${todayStr}): ${fmtNum(cuDayM)} m`;
+  document.getElementById("kpiCopperMonth").textContent = `${cuMonthKg.toFixed(3)} kg`;
+  document.getElementById("kpiCopperMonthSub").textContent = `Outer done (${monthPrefix}): ${fmtNum(cuMonthM)} m`;
+
   document.getElementById("homeFulfillPct").textContent = `${fulfillPct}%`;
   document.getElementById("homeProgressFill").style.width = `${fulfillPct}%`;
 
@@ -1071,6 +1124,32 @@ document.getElementById("btnEndShift").addEventListener("click", () => {
   alert(`Shift #${sh.shift_id} ended. Total meters logged: ${fmtNum(sh.total_meters)} m`);
 });
 
+function getActiveShift() {
+  return state.shifts.find(s => s.shift_id === activeShiftId && s.status === "ACTIVE") || null;
+}
+
+function syncShiftLockUI() {
+  const sh = getActiveShift();
+  const locked = !sh;
+  const ids = ["btnOpenCameraScan", "btnValidateScan", "btnSubmitProduction"];
+  ids.forEach(id => {
+    const el = document.getElementById(id);
+    if (el) {
+      el.disabled = locked;
+      el.style.opacity = locked ? "0.55" : "1";
+      el.style.cursor = locked ? "not-allowed" : "pointer";
+    }
+  });
+  const banner = document.getElementById("scanGateBanner");
+  if (locked && banner) {
+    banner.className = "banner-box banner-err";
+    banner.innerHTML = "SHIFT REQUIRED: Please select Machine &amp; Operator above and tap <b>Start Shift</b> before scanning or submitting production.";
+  } else if (!locked && banner && banner.textContent.startsWith("SHIFT REQUIRED:")) {
+    banner.className = "banner-box banner-info";
+    banner.textContent = "Enter a Job Card and Operation Stage to verify stage gate and available length.";
+  }
+}
+
 function updateShiftBanner() {
   const sh = state.shifts.find(s => s.shift_id === activeShiftId && s.status === "ACTIVE");
   const badge = document.getElementById("shiftStatusBadge");
@@ -1084,6 +1163,7 @@ function updateShiftBanner() {
     badge.className = "badge badge-warn";
     bar.innerHTML = "Live Shift Meters: <b>0.00 m</b>";
   }
+  syncShiftLockUI();
 }
 
 /* JOB SCAN & STAGE GATE */
@@ -1118,6 +1198,10 @@ function stopCameraScanner() {
 document.getElementById("btnCloseCameraScan").addEventListener("click", stopCameraScanner);
 
 document.getElementById("btnOpenCameraScan").addEventListener("click", async () => {
+  if (!getActiveShift()) {
+    alert("Active Shift Required: Please start a shift (Machine + Operator) before scanning.");
+    return;
+  }
   const box = document.getElementById("cameraScannerBox");
   const hint = document.getElementById("cameraScanHint");
   const video = document.getElementById("cameraPreview");
@@ -1212,11 +1296,18 @@ function refreshSetDropdownStatus() {
 document.getElementById("scanOpSelect").addEventListener("change", refreshSetDropdownStatus);
 
 document.getElementById("btnValidateScan").addEventListener("click", () => {
+  const banner = document.getElementById("scanGateBanner");
+  if (!getActiveShift()) {
+    banner.className = "banner-box banner-err";
+    banner.innerHTML = "SHIFT REQUIRED: Please tap <b>Start Shift</b> before scanning or verifying a Job Card.";
+    lastValidatedContext = null;
+    alert("Active Shift Required: Please start a shift first.");
+    return;
+  }
   const jn = document.getElementById("scanJobInput").value.trim();
   const opCode = document.getElementById("scanOpSelect").value;
   const cleanSet = normalizeSetTag(document.getElementById("scanSetSelect").value);
   const setIdx = extractSetIndex(cleanSet);
-  const banner = document.getElementById("scanGateBanner");
   const job = state.jobs.find(j => j.job_number === jn);
   if (!job) {
     banner.className = "banner-box banner-err";
@@ -1296,6 +1387,12 @@ document.getElementById("btnValidateScan").addEventListener("click", () => {
 });
 
 document.getElementById("btnSubmitProduction").addEventListener("click", () => {
+  const activeSh = getActiveShift();
+  if (!activeSh) {
+    alert("Active Shift Required: Please start a shift (Machine + Operator) before submitting production entries.");
+    syncShiftLockUI();
+    return;
+  }
   if (!lastValidatedContext) {
     alert("Please verify the stage gate first.");
     return;
@@ -1353,8 +1450,9 @@ document.getElementById("btnSubmitProduction").addEventListener("click", () => {
     achieved_len: achieved,
     scrap_len: scrap,
     cond_scrap_kg: condScrapKg,
-    operator_id: currentUser.user_id,
-    machine_id: document.getElementById("shiftMachineSelect").value || "MANUAL",
+    shift_id: activeSh.shift_id,
+    operator_id: activeSh.operator_id || currentUser.user_id,
+    machine_id: activeSh.machine_id,
     material_used: document.getElementById("scanMatInput").value.trim(),
     batch_no: document.getElementById("scanBatchInput").value.trim(),
     remarks: remarks,
@@ -1363,8 +1461,7 @@ document.getElementById("btnSubmitProduction").addEventListener("click", () => {
   };
   state.logs.push(logEntry);
 
-  const sh = state.shifts.find(s => s.shift_id === activeShiftId && s.status === "ACTIVE");
-  if (sh) sh.total_meters = Number(sh.total_meters || 0) + achieved;
+  activeSh.total_meters = Number(activeSh.total_meters || 0) + achieved;
 
   saveState();
   updateShiftBanner();
@@ -1519,13 +1616,100 @@ function renderReportTable() {
     rows = activeLogs.filter(l => Number(l.scrap_len || 0) > 0).map(l => ({
       Log: l.log_id, Job: l.job_number, Stage: `${l.op_code}`, Scrap_m: Number(l.scrap_len).toFixed(2), Cond_kg: Number(l.cond_scrap_kg).toFixed(4), Machine: l.machine_id
     }));
+  } else if (type === "copper_scrap") {
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const monthPrefix = todayStr.slice(0, 7);
+    const jobMap = new Map(jobs.map(j => [j.job_number, j]));
+    const filteredCuLogs = activeLogs.filter(l => {
+      const j = jobMap.get(l.job_number);
+      return j && isCopperJob(j);
+    });
+
+    // Aggregate by Date (Daily) + compute Today & Whole Month totals
+    const byDate = new Map();
+    let dayOuterCuKg = 0, dayScrapCuKg = 0;
+    let monthOuterCuKg = 0, monthScrapCuKg = 0;
+
+    filteredCuLogs.forEach(l => {
+      const j = jobMap.get(l.job_number);
+      const d = String(l.created_at || todayStr).slice(0, 10);
+      if (!byDate.has(d)) {
+        byDate.set(d, { Date: d, Outer_m: 0, Outer_Cu_kg: 0, Scrap_m: 0, Cu_Scrap_kg: 0 });
+      }
+      const rec = byDate.get(d);
+      const ach = Number(l.achieved_len || 0);
+      const scr = Number(l.scrap_len || 0);
+      const scrKg = calcCopperKg(j, scr);
+      let outerKg = 0;
+      if (l.op_code === "6600") {
+        outerKg = calcCopperKg(j, ach);
+        rec.Outer_m += ach;
+        rec.Outer_Cu_kg += outerKg;
+      }
+      rec.Scrap_m += scr;
+      rec.Cu_Scrap_kg += scrKg;
+
+      if (d === todayStr) {
+        dayOuterCuKg += outerKg;
+        dayScrapCuKg += scrKg;
+      }
+      if (d.startsWith(monthPrefix)) {
+        monthOuterCuKg += outerKg;
+        monthScrapCuKg += scrKg;
+      }
+    });
+
+    const dayDenom = dayOuterCuKg + dayScrapCuKg;
+    const dayScrapPct = dayDenom > 0 ? ((dayScrapCuKg / dayDenom) * 100).toFixed(2) : "0.00";
+    const monthDenom = monthOuterCuKg + monthScrapCuKg;
+    const monthScrapPct = monthDenom > 0 ? ((monthScrapCuKg / monthDenom) * 100).toFixed(2) : "0.00";
+
+    const sumBox = document.getElementById("copperScrapSummaryBox");
+    if (sumBox) {
+      sumBox.classList.remove("hidden");
+      sumBox.innerHTML =
+        `<b>Today (${todayStr}):</b> Outer Copper = <b>${dayOuterCuKg.toFixed(3)} kg</b> | Copper Scrap = <b>${dayScrapCuKg.toFixed(3)} kg</b> | Scrap % = <b>${dayScrapPct}%</b><br/>` +
+        `<b>Whole Month (${monthPrefix}):</b> Outer Copper = <b>${monthOuterCuKg.toFixed(3)} kg</b> | Copper Scrap = <b>${monthScrapCuKg.toFixed(3)} kg</b> | Scrap % = <b>${monthScrapPct}%</b>`;
+    }
+
+    rows = Array.from(byDate.values())
+      .sort((a, b) => b.Date.localeCompare(a.Date))
+      .map(r => {
+        const denom = r.Outer_Cu_kg + r.Cu_Scrap_kg;
+        const pct = denom > 0 ? ((r.Cu_Scrap_kg / denom) * 100).toFixed(2) + "%" : "0.00%";
+        return {
+          Date: r.Date,
+          Outer_Done_m: fmtNum(r.Outer_m),
+          Outer_Cu_kg: r.Outer_Cu_kg.toFixed(3),
+          Scrap_m: fmtNum(r.Scrap_m),
+          Cu_Scrap_kg: r.Cu_Scrap_kg.toFixed(3),
+          "Scrap_%": pct
+        };
+      });
+
+    // Append Whole Month Total summary row at bottom
+    rows.push({
+      Date: `MONTH TOTAL (${monthPrefix})`,
+      Outer_Done_m: fmtNum(Array.from(byDate.values()).filter(x => x.Date.startsWith(monthPrefix)).reduce((s, x) => s + x.Outer_m, 0)),
+      Outer_Cu_kg: monthOuterCuKg.toFixed(3),
+      Scrap_m: fmtNum(Array.from(byDate.values()).filter(x => x.Date.startsWith(monthPrefix)).reduce((s, x) => s + x.Scrap_m, 0)),
+      Cu_Scrap_kg: monthScrapCuKg.toFixed(3),
+      "Scrap_%": `${monthScrapPct}%`
+    });
   }
+
+  const sumBox = document.getElementById("copperScrapSummaryBox");
+  if (sumBox && type !== "copper_scrap") sumBox.classList.add("hidden");
 
   currentReportRows = rows;
   document.getElementById("reportTableWrap").innerHTML = buildHtmlTable(rows, "No report rows for current selection.", hl);
 }
 
 document.getElementById("reportTypeSelect").addEventListener("change", renderReportTable);
+document.getElementById("btnCopperScrapReport").addEventListener("click", () => {
+  document.getElementById("reportTypeSelect").value = "copper_scrap";
+  renderReportTable();
+});
 document.getElementById("btnExportActiveReport").addEventListener("click", () => exportRowsToCsv(currentReportRows, "CableMES_Mobile_Report.csv"));
 
 function exportViewCsv(kind) {
@@ -1711,6 +1895,9 @@ document.getElementById("btnAdmModify").addEventListener("click", () => applyAdm
 
 document.getElementById("globalPlantSelect").addEventListener("change", refreshAll);
 document.getElementById("btnRefreshAll").addEventListener("click", refreshAll);
+
+const existingActive = state.shifts.find(s => s.status === "ACTIVE");
+if (existingActive) activeShiftId = existingActive.shift_id;
 
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("sw.js").catch(() => {});
