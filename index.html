@@ -321,6 +321,115 @@
   .nav-btn.active { color: var(--crimson); }
   .nav-ico { font-size: 15px; line-height: 1; }
 
+  /* MULTI-SELECT COLUMN FILTER BAR */
+  .col-filter-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 10px;
+    align-items: center;
+  }
+  .col-filter-item {
+    position: relative;
+  }
+  .col-filter-btn {
+    background: #F8FAFC;
+    border: 1.5px solid #CBD5E1;
+    border-radius: 7px;
+    padding: 6px 9px;
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--navy);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    white-space: nowrap;
+  }
+  .col-filter-btn.filtered {
+    background: #EFF6FF;
+    border-color: #2563EB;
+    color: #1D4ED8;
+  }
+  .col-filter-popover {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    z-index: 60;
+    width: 245px;
+    max-width: 86vw;
+    background: #FFFFFF;
+    border: 1.5px solid #94A3B8;
+    border-radius: 9px;
+    box-shadow: 0 10px 28px rgba(15, 23, 42, 0.18);
+    padding: 8px;
+  }
+  .col-filter-actions {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 6px;
+  }
+  .col-filter-actions button {
+    flex: 1;
+    padding: 5px 6px;
+    font-size: 11px;
+    font-weight: 700;
+    border-radius: 6px;
+    border: 1px solid #CBD5E1;
+    background: #F1F5F9;
+    color: var(--navy);
+    cursor: pointer;
+  }
+  .col-filter-actions button.btn-sel-all {
+    background: var(--navy);
+    color: #FFFFFF;
+    border-color: var(--navy);
+  }
+  .col-filter-search {
+    width: 100%;
+    padding: 6px 8px;
+    font-size: 12px;
+    border: 1px solid #CBD5E1;
+    border-radius: 6px;
+    margin-bottom: 6px;
+  }
+  .col-filter-list {
+    max-height: 185px;
+    overflow-y: auto;
+    border: 1px solid #E2E8F0;
+    border-radius: 6px;
+    padding: 4px;
+    background: #F8FAFC;
+  }
+  .col-filter-opt {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    padding: 5px 4px;
+    font-size: 11.5px;
+    color: var(--text);
+    cursor: pointer;
+    border-bottom: 1px solid #F1F5F9;
+    word-break: break-word;
+  }
+  .col-filter-opt:last-child { border-bottom: none; }
+  .col-filter-opt input { margin-top: 2px; flex-shrink: 0; }
+  .stock-total-strip {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    background: #ECFDF5;
+    border: 1px solid #A7F3D0;
+    color: #065F46;
+    border-radius: 8px;
+    padding: 8px 11px;
+    margin-bottom: 10px;
+    font-size: 12px;
+    font-weight: 700;
+  }
+
   /* DESKTOP & WIDE SCREEN RESPONSIVE LAYOUT (>= 860px) */
   @media (min-width: 860px) {
     /* Centered desktop login card instead of edge-to-edge stretched form */
@@ -878,6 +987,8 @@
         </div>
       </div>
       <div id="copperScrapSummaryBox" class="banner-box banner-info hidden" style="margin-bottom:10px;"></div>
+      <div id="reportColFilterBar" class="col-filter-bar hidden"></div>
+      <div id="reportSummaryStrip" class="stock-total-strip hidden"></div>
       <div class="tbl-wrap" id="reportTableWrap"></div>
     </div>
   </div>
@@ -2381,6 +2492,195 @@ document.getElementById("btnImportMaster").addEventListener("click", () => {
 
 /* REPORTS */
 let currentReportRows = [];
+let rawReportRows = [];
+let reportHighlightKey = null;
+let reportColFilters = {}; // { colName: Set<string> | null } (null = all selected)
+let openFilterCol = null;
+
+function formatColourAndWires(job, nextStageCode, activeLogs) {
+  const colours = String(job.insl_color || "").trim();
+  const cores = job.total_cores ? `${job.total_cores}C` : "";
+  const armourSpec = String(job.gi_matr || "").trim();
+  // Check if operator logged wire/strip remarks on this job
+  const wireNotes = [...new Set(
+    (activeLogs || [])
+      .filter(l => l.job_number === job.job_number && String(l.remarks || "").trim())
+      .map(l => String(l.remarks || "").trim())
+  )];
+  const parts = [];
+  if (colours) parts.push(colours);
+  if (cores) parts.push(`${cores} (${job.cond_size || ""} sqmm)`);
+  if (nextStageCode === "6000" && armourSpec) parts.push(`Armour: ${armourSpec}`);
+  if (wireNotes.length) parts.push(`Wires: ${wireNotes.join("; ")}`);
+  return parts.length ? parts.join(" / ") : "-";
+}
+
+function getDistinctColValues(rows, col) {
+  const vals = new Set();
+  rows.forEach(r => vals.add(String(r[col] ?? "-")));
+  return Array.from(vals);
+}
+
+function applyReportColumnFilters() {
+  const cols = rawReportRows.length ? Object.keys(rawReportRows[0]) : [];
+  const filtered = rawReportRows.filter(row => {
+    for (const col of cols) {
+      const selSet = reportColFilters[col];
+      if (selSet instanceof Set) {
+        const val = String(row[col] ?? "-");
+        if (!selSet.has(val)) return false;
+      }
+    }
+    return true;
+  });
+  currentReportRows = filtered;
+
+  const type = document.getElementById("reportTypeSelect").value;
+  const sumStrip = document.getElementById("reportSummaryStrip");
+  if (sumStrip) {
+    if (type === "stock" && rawReportRows.length > 0) {
+      const totalAvail = filtered.reduce((acc, r) => {
+        const n = parseFloat(String(r["Available Qty"] || "0").replace(/,/g, ""));
+        return acc + (Number.isFinite(n) ? n : 0);
+      }, 0);
+      const activeFilterCount = cols.filter(c => reportColFilters[c] instanceof Set).length;
+      sumStrip.classList.remove("hidden");
+      sumStrip.innerHTML =
+        `<span>Showing <b>${filtered.length}</b> of <b>${rawReportRows.length}</b> Floor Stock rows${activeFilterCount ? ` (${activeFilterCount} filter active)` : ""}</span>` +
+        `<span>Total Available Qty: <b>${fmtNum(totalAvail)} m</b></span>`;
+    } else {
+      sumStrip.classList.add("hidden");
+    }
+  }
+
+  document.getElementById("reportTableWrap").innerHTML = buildHtmlTable(
+    filtered,
+    rawReportRows.length ? "No rows match the selected column filters." : "No report rows for current selection.",
+    reportHighlightKey
+  );
+}
+
+function renderReportFilterBar() {
+  const bar = document.getElementById("reportColFilterBar");
+  if (!bar) return;
+  if (!rawReportRows.length) {
+    bar.classList.add("hidden");
+    bar.innerHTML = "";
+    return;
+  }
+  bar.classList.remove("hidden");
+  const cols = Object.keys(rawReportRows[0]);
+  let htmlOut = "";
+
+  cols.forEach((col, cIdx) => {
+    const allVals = getDistinctColValues(rawReportRows, col);
+    const selSet = reportColFilters[col];
+    const isFiltered = selSet instanceof Set && selSet.size < allVals.length;
+    const badgeTxt = isFiltered ? ` (${selSet.size}/${allVals.length})` : "";
+    const isOpen = openFilterCol === col;
+
+    htmlOut += `<div class="col-filter-item" data-col-idx="${cIdx}">`;
+    htmlOut += `<button type="button" class="col-filter-btn ${isFiltered ? "filtered" : ""}" onclick="toggleColFilterPopover(${cIdx}, event)">${escapeHtml(col)}${badgeTxt} &#9662;</button>`;
+
+    if (isOpen) {
+      htmlOut += `<div class="col-filter-popover" onclick="event.stopPropagation()">`;
+      htmlOut += `<div class="col-filter-actions">`;
+      htmlOut += `<button type="button" class="btn-sel-all" onclick="selectAllColFilter(${cIdx})">Select All</button>`;
+      htmlOut += `<button type="button" onclick="clearColFilter(${cIdx})">Clear</button>`;
+      htmlOut += `</div>`;
+      htmlOut += `<input type="text" class="col-filter-search" placeholder="Search ${escapeHtml(col)}..." oninput="filterPopoverOptions(this)" />`;
+      htmlOut += `<div class="col-filter-list">`;
+      allVals.forEach((val, vIdx) => {
+        const checked = !(selSet instanceof Set) || selSet.has(val);
+        htmlOut += `<label class="col-filter-opt" data-opt-text="${escapeHtml(val.toLowerCase())}">`;
+        htmlOut += `<input type="checkbox" ${checked ? "checked" : ""} onchange="toggleColFilterValue(${cIdx}, ${vIdx}, this.checked)" />`;
+        htmlOut += `<span>${escapeHtml(val)}</span>`;
+        htmlOut += `</label>`;
+      });
+      htmlOut += `</div></div>`;
+    }
+    htmlOut += `</div>`;
+  });
+
+  const anyFiltered = cols.some(c => reportColFilters[c] instanceof Set && reportColFilters[c].size < getDistinctColValues(rawReportRows, c).length);
+  if (anyFiltered) {
+    htmlOut += `<button type="button" class="col-filter-btn" style="background:#FEF2F2; border-color:#FECACA; color:#991B1B;" onclick="resetAllColFilters()">Reset All Filters</button>`;
+  }
+
+  bar.innerHTML = htmlOut;
+}
+
+function toggleColFilterPopover(colIdx, ev) {
+  if (ev) ev.stopPropagation();
+  const cols = rawReportRows.length ? Object.keys(rawReportRows[0]) : [];
+  const col = cols[colIdx];
+  if (!col) return;
+  openFilterCol = (openFilterCol === col) ? null : col;
+  renderReportFilterBar();
+}
+
+function selectAllColFilter(colIdx) {
+  const cols = rawReportRows.length ? Object.keys(rawReportRows[0]) : [];
+  const col = cols[colIdx];
+  if (!col) return;
+  delete reportColFilters[col];
+  renderReportFilterBar();
+  applyReportColumnFilters();
+}
+
+function clearColFilter(colIdx) {
+  const cols = rawReportRows.length ? Object.keys(rawReportRows[0]) : [];
+  const col = cols[colIdx];
+  if (!col) return;
+  reportColFilters[col] = new Set();
+  renderReportFilterBar();
+  applyReportColumnFilters();
+}
+
+function toggleColFilterValue(colIdx, valIdx, isChecked) {
+  const cols = rawReportRows.length ? Object.keys(rawReportRows[0]) : [];
+  const col = cols[colIdx];
+  if (!col) return;
+  const allVals = getDistinctColValues(rawReportRows, col);
+  const val = allVals[valIdx];
+  if (!(reportColFilters[col] instanceof Set)) {
+    reportColFilters[col] = new Set(allVals);
+  }
+  if (isChecked) {
+    reportColFilters[col].add(val);
+    if (reportColFilters[col].size === allVals.length) {
+      delete reportColFilters[col];
+    }
+  } else {
+    reportColFilters[col].delete(val);
+  }
+  renderReportFilterBar();
+  applyReportColumnFilters();
+}
+
+function resetAllColFilters() {
+  reportColFilters = {};
+  openFilterCol = null;
+  renderReportFilterBar();
+  applyReportColumnFilters();
+}
+
+function filterPopoverOptions(inp) {
+  const q = String(inp.value || "").toLowerCase().trim();
+  const list = inp.parentElement.querySelector(".col-filter-list");
+  if (!list) return;
+  list.querySelectorAll(".col-filter-opt").forEach(lbl => {
+    const txt = lbl.dataset.optText || "";
+    lbl.style.display = (!q || txt.includes(q)) ? "flex" : "none";
+  });
+}
+
+document.addEventListener("click", () => {
+  if (openFilterCol !== null) {
+    openFilterCol = null;
+    renderReportFilterBar();
+  }
+});
 function syncReportYearFilter() {
   const ySel = document.getElementById("reportYearSelect");
   if (!ySel) return;
@@ -2434,7 +2734,16 @@ function renderReportTable() {
         const currDone = getStageCompleted(j.job_number, r[i].op_code);
         const avail = Math.max(0, prevDone - currDone);
         if (avail > 0) {
-          rows.push({ Next_Stage: `${r[i].op_code} - ${r[i].op_name}`, Job: j.job_number, Avail_m: fmtNum(avail), Material: r[i].material || "-" });
+          rows.push({
+            "Next Stage": `${r[i].op_code} - ${r[i].op_name}`,
+            "Job No": j.job_number,
+            "Customer Name": j.customer_name || "-",
+            "Item No": j.item_no ?? "-",
+            "Description": j.description || "-",
+            "Available Qty": fmtNum(avail),
+            "Material": r[i].material || "-",
+            "Colour/No. Of wires": formatColourAndWires(j, r[i].op_code, activeLogs)
+          });
         }
       }
     });
@@ -2546,11 +2855,18 @@ function renderReportTable() {
   const sumBox = document.getElementById("copperScrapSummaryBox");
   if (sumBox && type !== "copper_scrap") sumBox.classList.add("hidden");
 
-  currentReportRows = rows;
-  document.getElementById("reportTableWrap").innerHTML = buildHtmlTable(rows, "No report rows for current selection.", hl);
+  rawReportRows = rows;
+  reportHighlightKey = hl;
+  // Prune any stale filter keys that don't belong to the active report columns
+  const validCols = new Set(rows.length ? Object.keys(rows[0]) : []);
+  Object.keys(reportColFilters).forEach(k => {
+    if (!validCols.has(k)) delete reportColFilters[k];
+  });
+  renderReportFilterBar();
+  applyReportColumnFilters();
 }
 
-document.getElementById("reportTypeSelect").addEventListener("change", renderReportTable);
+document.getElementById("reportTypeSelect").addEventListener("change", () => { reportColFilters = {}; openFilterCol = null; renderReportTable(); });
 document.getElementById("reportMonthSelect").addEventListener("change", renderReportTable);
 document.getElementById("reportYearSelect").addEventListener("change", renderReportTable);
 document.getElementById("btnExportActiveReport").addEventListener("click", () => exportRowsToCsv(currentReportRows, "CableMES_Mobile_Report.csv"));
