@@ -7,6 +7,7 @@
 <link rel="manifest" href="manifest.json" />
 <link rel="icon" type="image/png" href="assets/thermocables_logo.png" />
 <title>Thermocables CableMES Mobile</title>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <style>
   :root {
     --navy: #0F172A;
@@ -1868,61 +1869,184 @@ document.getElementById("btnClearDemoData").addEventListener("click", () => {
   }
 });
 
+function stripLeadingZeros(val) {
+  const s = String(val ?? "").trim();
+  if (!s) return "";
+  const cleaned = s.replace(/^0+(?=\d)/, "");
+  return cleaned === "" && /^0+$/.test(s) ? "0" : cleaned;
+}
+
+function toSolidNumber(val, fallback = 0) {
+  if (typeof val === "number") {
+    return Number.isFinite(val) ? Number(val.toFixed(6)) : fallback;
+  }
+  const raw = String(val ?? "").replace(/,/g, "").trim();
+  if (!raw) return fallback;
+  const stripped = stripLeadingZeros(raw);
+  const num = Number(stripped);
+  if (!Number.isFinite(num)) return fallback;
+  return Number(num.toFixed(6));
+}
+
+function normalizeCutLengths(spec) {
+  if (spec == null || String(spec).trim() === "") return "";
+  return String(spec)
+    .split(/[;,|\s]+/)
+    .map(part => part.trim())
+    .filter(Boolean)
+    .map(token => {
+      const m = token.toLowerCase().match(/^0*(\d+(?:\.\d+)?)\s*[x*]\s*0*(\d+)$/);
+      if (m) {
+        const len = toSolidNumber(m[1], NaN);
+        const cnt = toSolidNumber(m[2], NaN);
+        return Number.isFinite(len) && len > 0 && Number.isFinite(cnt) && cnt > 0
+          ? `${len}x${cnt}`
+          : null;
+      }
+      const n = toSolidNumber(token, NaN);
+      return Number.isFinite(n) && n > 0 ? String(n) : null;
+    })
+    .filter(Boolean)
+    .join(", ");
+}
+
+function extractSapDrumCutLengths(rowObj) {
+  const explicit = normalizeCutLengths(rowObj["Cut Lengths Spec"]);
+  if (explicit) return explicit;
+  const keys = Object.keys(rowObj);
+  const parts = [];
+  for (let i = 0; i < keys.length; i++) {
+    const k = keys[i].trim();
+    if (/^Drum Size\s+\d+/i.test(k)) {
+      const qty = toSolidNumber(rowObj[keys[i]], 0);
+      const nextKey = keys[i + 1] ? keys[i + 1].trim() : "";
+      if (qty > 0 && /^Drum Length(\.\d+)?$/i.test(nextKey)) {
+        const len = toSolidNumber(rowObj[keys[i + 1]], 0);
+        if (len > 0) {
+          parts.push(qty === 1 ? `${len}` : `${len}x${qty}`);
+        }
+      }
+    }
+  }
+  return parts.join(", ");
+}
+
+function parseCsvLine(line) {
+  const out = [];
+  let cur = "";
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        cur += '"';
+        i++;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (ch === "," && !inQuotes) {
+      out.push(cur.trim());
+      cur = "";
+    } else {
+      cur += ch;
+    }
+  }
+  out.push(cur.trim());
+  return out;
+}
+
+function importParsedRows(records, targetPlant) {
+  const cleanPlant = stripLeadingZeros(targetPlant);
+  let count = 0;
+  records.forEach(rawRec => {
+    const rec = {};
+    Object.keys(rawRec).forEach(k => {
+      rec[String(k).trim()] = rawRec[k];
+    });
+    const rowPlant = stripLeadingZeros(rec["Plant"] || rec["Plant Code"] || "");
+    if (rowPlant && cleanPlant && rowPlant !== cleanPlant) return;
+
+    const so = stripLeadingZeros(rec["TCL_DomFirm_Quot"] || rec["VC_VBAP_VBELN"] || rec["Sales Order"] || "");
+    const itemNo = toSolidNumber(rec["Item No"] ?? rec["VC_VBAP_POSNR"], 1);
+    if (!so) return;
+
+    const job = {
+      job_number: `${so}-${itemNo}`,
+      plant_code: cleanPlant,
+      sales_order_no: so,
+      item_no: itemNo,
+      customer_name: String(rec["Customer Name"] || "").trim(),
+      description: String(rec["Description"] || "").trim(),
+      planned_qty: toSolidNumber(rec["Planned Qty"] ?? rec["Order Quantity"] ?? rec["VC_VBAP_KWMENG"], 0),
+      unit_rate: toSolidNumber(rec["Unit Rate"], 0),
+      readiness_date: String(rec["Readiness Date"] || "").trim(),
+      cable_type: String(rec["VC_IC_CABLE_TYPE"] || "").trim(),
+      total_cores: toSolidNumber(rec["VC_NO_OF_CORES"], 1),
+      cond_size: toSolidNumber(rec["VC_COND_SIZE"], 2.5),
+      cond_matr: String(rec["VC_COND_MATR"] || "COPPER").trim(),
+      insl_matr: String(rec["VC_INSL_MATR"] || "").trim(),
+      insl_color: String(rec["VC_INSL_COLOR"] || "").trim(),
+      inner1_matr: String(rec["VC_INR_SHEATH_MATERIAL"] || "").trim(),
+      gi_matr: String(rec["VC_ARM_MATR & SIZE"] || "").trim(),
+      outer_matr: String(rec["VC_OUT_SHEATH_MATERIAL"] || "").trim(),
+      cut_lengths_spec: extractSapDrumCutLengths(rec),
+    };
+    job.route = buildRouteForJob(job);
+    job.sets = buildSetsForJob(job);
+    const existing = state.jobs.findIndex(x => x.job_number === job.job_number);
+    if (existing >= 0) state.jobs[existing] = job; else state.jobs.push(job);
+    count++;
+  });
+  saveState();
+  refreshAll();
+  const banner = document.getElementById("uploadResultBanner");
+  banner.className = "banner-box banner-ok";
+  banner.textContent = `Imported ${count} job(s) into Plant ${cleanPlant}.`;
+}
+
 document.getElementById("btnImportMaster").addEventListener("click", () => {
   const fileInput = document.getElementById("masterFileInput");
   const targetPlant = document.getElementById("uploadPlantSelect").value;
   if (!fileInput.files.length) {
-    alert("Please choose a CSV file (or click '+ Load Demo Cable Jobs').");
+    alert("Please choose an Excel (.xlsx/.xls) or CSV file (or click '+ Load Demo Cable Jobs').");
     return;
   }
   const file = fileInput.files[0];
-  const reader = new FileReader();
-  reader.onload = () => {
-    const text = String(reader.result || "");
-    const lines = text.split(/\r?\n/).filter(l => l.trim());
-    if (lines.length < 2) { alert("File appears empty."); return; }
-    const headers = lines[0].split(",").map(h => h.trim().replace(/^"|"$/g, ""));
-    let count = 0;
-    for (let i = 1; i < lines.length; i++) {
-      const vals = lines[i].split(",").map(v => v.trim().replace(/^"|"$/g, ""));
-      const rec = {};
-      headers.forEach((h, idx) => rec[h] = vals[idx] || "");
-      const so = rec["TCL_DomFirm_Quot"] || rec["Sales Order"] || "";
-      const itemNo = parseInt(rec["Item No"] || "1", 10) || 1;
-      if (!so) continue;
-      const job = {
-        job_number: `${so}-${itemNo}`,
-        plant_code: targetPlant,
-        sales_order_no: so,
-        item_no: itemNo,
-        customer_name: rec["Customer Name"] || "",
-        description: rec["Description"] || "",
-        planned_qty: parseFloat(rec["Planned Qty"] || rec["Order Quantity"] || "0") || 0,
-        unit_rate: parseFloat(rec["Unit Rate"] || "0") || 0,
-        readiness_date: rec["Readiness Date"] || "",
-        cable_type: rec["VC_IC_CABLE_TYPE"] || "",
-        total_cores: parseInt(rec["VC_NO_OF_CORES"] || "1", 10) || 1,
-        cond_size: parseFloat(rec["VC_COND_SIZE"] || "2.5") || 2.5,
-        cond_matr: rec["VC_COND_MATR"] || "COPPER",
-        insl_matr: rec["VC_INSL_MATR"] || "",
-        insl_color: rec["VC_INSL_COLOR"] || "",
-        inner1_matr: rec["VC_INR_SHEATH_MATERIAL"] || "",
-        gi_matr: rec["VC_ARM_MATR & SIZE"] || "",
-        outer_matr: rec["VC_OUT_SHEATH_MATERIAL"] || "",
-        cut_lengths_spec: rec["Cut Lengths Spec"] || "",
-      };
-      job.route = buildRouteForJob(job);
-      job.sets = buildSetsForJob(job);
-      const existing = state.jobs.findIndex(x => x.job_number === job.job_number);
-      if (existing >= 0) state.jobs[existing] = job; else state.jobs.push(job);
-      count++;
+  const ext = file.name.split(".").pop().toLowerCase();
+
+  if (ext === "xlsx" || ext === "xls") {
+    if (typeof XLSX === "undefined") {
+      alert("Excel parser library not loaded. Check internet connection or upload as CSV.");
+      return;
     }
-    saveState();
-    refreshAll();
-    document.getElementById("uploadResultBanner").className = "banner-box banner-ok";
-    document.getElementById("uploadResultBanner").textContent = `Imported ${count} job(s) into Plant ${targetPlant}.`;
-  };
-  reader.readAsText(file);
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const data = new Uint8Array(e.target.result);
+      const wb = XLSX.read(data, { type: "array" });
+      const sheet = wb.Sheets[wb.SheetNames[0]];
+      const rows = XLSX.utils.sheet_to_json(sheet, { defval: "" });
+      if (!rows.length) { alert("Excel sheet appears empty."); return; }
+      importParsedRows(rows, targetPlant);
+    };
+    reader.readAsArrayBuffer(file);
+  } else {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const text = String(reader.result || "");
+      const lines = text.split(/\r?\n/).filter(l => l.trim());
+      if (lines.length < 2) { alert("File appears empty."); return; }
+      const headers = parseCsvLine(lines[0]);
+      const rows = [];
+      for (let i = 1; i < lines.length; i++) {
+        const vals = parseCsvLine(lines[i]);
+        const rec = {};
+        headers.forEach((h, idx) => { rec[h] = vals[idx] ?? ""; });
+        rows.push(rec);
+      }
+      importParsedRows(rows, targetPlant);
+    };
+    reader.readAsText(file);
+  }
 });
 
 /* REPORTS */
