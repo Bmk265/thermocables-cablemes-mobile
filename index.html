@@ -1247,7 +1247,10 @@ function loadState() {
         allowed_plants: Array.isArray(u.allowed_plants) && u.allowed_plants.length ? u.allowed_plants : DEFAULT_PLANTS.map(p => p.plant_code)
       }));
       parsed.machines = parsed.machines && parsed.machines.length ? parsed.machines : DEFAULT_MACHINES;
-      parsed.jobs = parsed.jobs || [];
+      parsed.jobs = (parsed.jobs || []).map(j => ({
+        ...j,
+        readiness_date: normalizeDateValue(j.readiness_date)
+      }));
       parsed.shifts = parsed.shifts || [];
       parsed.logs = parsed.logs || [];
       parsed.scrapLogs = parsed.scrapLogs || [];
@@ -2350,6 +2353,42 @@ function stripLeadingZeros(val) {
   return cleaned === "" && /^0+$/.test(s) ? "0" : cleaned;
 }
 
+function normalizeDateValue(rawVal) {
+  if (rawVal === null || rawVal === undefined || rawVal === "") return "";
+  if (rawVal instanceof Date && !isNaN(rawVal.getTime())) {
+    return rawVal.toISOString().slice(0, 10);
+  }
+  if (typeof rawVal === "number" && Number.isFinite(rawVal)) {
+    // Excel 1900 date serial (e.g. 46330 -> days since 1899-12-30 UTC)
+    if (rawVal >= 20000 && rawVal <= 80000) {
+      const ms = Math.round((rawVal - 25569) * 86400 * 1000);
+      const d = new Date(ms);
+      if (!isNaN(d.getTime())) return d.toISOString().slice(0, 10);
+    }
+    return String(rawVal);
+  }
+  const s = String(rawVal).trim();
+  if (!s) return "";
+  // Pure numeric Excel serial string like "46330"
+  if (/^\d{5}(?:\.\d+)?$/.test(s)) {
+    const num = parseFloat(s);
+    const ms = Math.round((num - 25569) * 86400 * 1000);
+    const d = new Date(ms);
+    if (!isNaN(d.getTime())) return d.toISOString().slice(0, 10);
+  }
+  // ISO or datetime prefix YYYY-MM-DD...
+  const isoM = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+  if (isoM) {
+    return `${isoM[1]}-${isoM[2].padStart(2, "0")}-${isoM[3].padStart(2, "0")}`;
+  }
+  // DD/MM/YYYY or DD-MM-YYYY
+  const dmyM = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})/);
+  if (dmyM) {
+    return `${dmyM[3]}-${dmyM[2].padStart(2, "0")}-${dmyM[1].padStart(2, "0")}`;
+  }
+  return s;
+}
+
 function toSolidNumber(val, fallback = 0) {
   if (typeof val === "number") {
     return Number.isFinite(val) ? Number(val.toFixed(6)) : fallback;
@@ -2473,7 +2512,7 @@ function importParsedRows(records, targetPlant) {
       planned_qty: toSolidNumber(pickColVal(rec, normMap, ["Planned Qty", "Order Quantity", "VC_VBAP_KWMENG", "Qty", "Quantity"]) || 0, 0),
       qty_tol: parsedTol.isDefault ? "" : parsedTol.label,
       unit_rate: toSolidNumber(pickColVal(rec, normMap, ["Unit Rate", "Rate", "Price"]) || 0, 0),
-      readiness_date: String(pickColVal(rec, normMap, ["Readiness Date", "Delivery Date", "Due Date"])).trim(),
+      readiness_date: normalizeDateValue(pickColVal(rec, normMap, ["Readiness Date", "Delivery Date", "Due Date"])),
       cable_type: String(pickColVal(rec, normMap, ["VC_IC_CABLE_TYPE", "Cable Type"])).trim(),
       total_cores: toSolidNumber(pickColVal(rec, normMap, ["VC_NO_OF_CORES", "No of Cores", "Cores"]) || 1, 1),
       cond_size: toSolidNumber(pickColVal(rec, normMap, ["VC_COND_SIZE", "Cond Size", "Conductor Size"]) || 2.5, 2.5),
@@ -2611,6 +2650,8 @@ function getCellHtmlAndClass(col, rawVal) {
   }
   const isStageOrQty =
     lc === "planned qty" ||
+    lc === "completed qty" ||
+    lc === "pending qty" ||
     lc === "available qty" ||
     WIP_STAGE_COLS.some(s => s.label.toLowerCase() === lc);
   if (isStageOrQty) {
@@ -2920,10 +2961,20 @@ function renderReportTable() {
     rows = pJobs.map(j => {
       const osDone = activeLogs.filter(l => l.job_number === j.job_number && l.op_code === "6600").reduce((s, x) => s + Number(x.achieved_len || 0), 0);
       const pQty = Number(j.planned_qty || 0);
+      const pendQty = Math.max(0, pQty - osDone);
       const tol = getJobTolBounds(j);
       const status = (pQty > 0 && osDone >= (1 - tol.negFrac) * pQty) ? "Completed" : "Pending";
-      return { Readiness: j.readiness_date || "", Customer: j.customer_name || "", Job: j.job_number, Planned: fmtNum(pQty), Tol: tol.label, Done: fmtNum(osDone), Pend: fmtNum(Math.max(0, pQty - osDone)), Status: status };
-    }).sort((a, b) => (a.Readiness || "9999").localeCompare(b.Readiness || "9999") || a.Customer.localeCompare(b.Customer));
+      return {
+        "Job No": j.job_number,
+        "Readiness Date": normalizeDateValue(j.readiness_date) || "-",
+        "Customer Name": j.customer_name || "-",
+        "Description": j.description || "-",
+        "Planned Qty": fmtNum(pQty),
+        "Completed Qty": fmtNum(osDone),
+        "Pending Qty": fmtNum(pendQty),
+        "Status": status
+      };
+    }).sort((a, b) => (a["Readiness Date"] || "9999").localeCompare(b["Readiness Date"] || "9999") || a["Customer Name"].localeCompare(b["Customer Name"]) || a["Job No"].localeCompare(b["Job No"]));
   } else if (type === "otd") {
     hl = "otd";
     const todayStr = new Date().toISOString().slice(0, 10);
