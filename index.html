@@ -36,7 +36,9 @@
 
   /* LOGIN SCREEN */
   #loginScreen {
-    min-height: 100dvh;
+    height: 100dvh;
+    max-height: 100dvh;
+    overflow-y: auto;
     display: flex;
     flex-direction: column;
     background: var(--bg);
@@ -132,15 +134,17 @@
   .btn-amber { background: var(--amber); }
   .btn-sm { width: auto; padding: 7px 11px; font-size: 12px; border-radius: 6px; }
 
-  /* MAIN APP SHELL */
+  /* MAIN APP SHELL - FITS & STICKS TO SCREEN */
   #appShell {
-    min-height: 100dvh;
+    height: 100dvh;
+    max-height: 100dvh;
+    overflow: hidden;
     display: flex;
     flex-direction: column;
-    padding-bottom: 66px;
+    padding-bottom: 58px;
   }
   .top-header {
-    position: sticky; top: 0; z-index: 20;
+    position: relative; flex-shrink: 0; z-index: 20;
     background: linear-gradient(90deg, #0F172A 0%, #1E293B 65%, #7F1D1D 100%);
     border-bottom: 3px solid var(--crimson);
     padding: 8px 12px;
@@ -161,9 +165,10 @@
   .top-actions { display: flex; gap: 6px; flex-shrink: 0; }
 
   .plant-strip {
+    flex-shrink: 0;
     background: #FFFFFF;
     border-bottom: 1px solid var(--border);
-    padding: 8px 12px;
+    padding: 7px 12px;
     display: flex;
     align-items: center;
     gap: 8px;
@@ -180,7 +185,50 @@
     min-width: 0;
   }
 
-  .view-container { padding: 12px; flex: 1; }
+  .view-container {
+    padding: 10px 12px 16px;
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* TOP JOB SPEC CARDS ON SCAN SCREEN */
+  .scan-top-cards {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .scan-info-card {
+    background: #FFFFFF;
+    border: 1px solid #CBD5E1;
+    border-top: 3px solid var(--navy);
+    border-radius: 9px;
+    padding: 8px 10px;
+    min-width: 0;
+  }
+  .scan-info-lbl {
+    font-size: 10px;
+    font-weight: 800;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+  }
+  .scan-info-val {
+    font-size: 12.5px;
+    font-weight: 800;
+    color: var(--navy);
+    margin-top: 2px;
+    word-break: break-word;
+  }
+  .scan-info-sub {
+    font-size: 10.5px;
+    color: #475569;
+    margin-top: 2px;
+    line-height: 1.25;
+  }
   .section-card {
     background: var(--card);
     border: 1px solid var(--border);
@@ -304,8 +352,14 @@
 
     /* Desktop App Shell with clean top navigation bar & centered max-width container */
     #appShell {
-      padding-bottom: 36px;
+      padding-bottom: 0;
     }
+    .scan-top-cards {
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    .scan-info-val { font-size: 14px; }
     .top-header {
       padding: 12px 28px;
     }
@@ -631,6 +685,29 @@
 
   <!-- TAB 2: OPERATOR SCAN TERMINAL & SHIFT LIFECYCLE -->
   <div id="view-scan" class="view-container hidden">
+    <div id="scanTopJobCards" class="scan-top-cards">
+      <div class="scan-info-card" style="border-top-color:#0F172A;">
+        <div class="scan-info-lbl">Customer Name</div>
+        <div class="scan-info-val" id="topCardCustomer">—</div>
+        <div class="scan-info-sub" id="topCardJobTag">Job: —</div>
+      </div>
+      <div class="scan-info-card" style="border-top-color:#0F766E;">
+        <div class="scan-info-lbl">Description</div>
+        <div class="scan-info-val" id="topCardDescription">—</div>
+        <div class="scan-info-sub" id="topCardStageTag">Stage: —</div>
+      </div>
+      <div class="scan-info-card" style="border-top-color:#15803D;">
+        <div class="scan-info-lbl">Planned Qty</div>
+        <div class="scan-info-val" id="topCardPlannedQty">0 m</div>
+        <div class="scan-info-sub" id="topCardStageDone">Stage Done: 0 m</div>
+      </div>
+      <div class="scan-info-card" style="border-top-color:#B45309;">
+        <div class="scan-info-lbl">Tolerance (VC_QTY_TOL)</div>
+        <div class="scan-info-val" id="topCardTolerance">±10%</div>
+        <div class="scan-info-sub" id="topCardTolRange">Range: 0 – 0 m</div>
+      </div>
+    </div>
+
     <div class="section-card">
       <div class="section-title">
         <span>Shift Control</span>
@@ -676,6 +753,7 @@
           <select id="scanOpSelect"></select>
         </div>
       </div>
+      <div id="scanJobDetailsBox" class="banner-box banner-info hidden" style="margin-bottom:10px; line-height:1.45;"></div>
       <button type="button" class="btn btn-navy" id="btnValidateScan">Verify Before-Stage Gate</button>
       <div id="scanGateBanner" class="banner-box banner-info" style="margin-top:10px;">
         Enter a Job Card and Operation Stage to verify stage gate and available length.
@@ -734,9 +812,16 @@
         <button type="button" class="btn btn-navy" id="btnImportMaster">Import Master File</button>
         <button type="button" class="btn btn-navy" id="btnLoadSampleData">+ Load Demo Cable Jobs</button>
       </div>
-      <button type="button" class="btn btn-navy" id="btnClearDemoData" style="margin-top:8px;">Remove Loaded Demo / Dummy Jobs</button>
+      <div class="row-2" style="margin-top:8px;">
+        <button type="button" class="btn btn-teal" id="btnDownloadMasterFormat">Download Master Format</button>
+        <button type="button" class="btn btn-navy" id="btnClearDemoData">Remove Demo Jobs</button>
+      </div>
+      <div style="margin-top:10px; padding:8px 10px; background:#F8FAFC; border:1px solid #E2E8F0; border-radius:8px; font-size:11.5px; color:#334155; line-height:1.45;">
+        <b>Expected Column Order:</b> Plant, Sales Order, Item No, Customer Name, Description, Planned Qty, VC_QTY_TOL, Unit Rate, Readiness Date, VC_IC_CABLE_TYPE, VC_NO_OF_CORES, VC_COND_SIZE, VC_COND_MATR, VC_INSL_MATR, Core Colours, VC_INR_SHEATH_MATERIAL, VC_ARM_MATR &amp; SIZE, VC_OUT_SHEATH_MATERIAL, Cut Lengths Spec<br/>
+        <span style="color:#64748B;">Tip: Enter <b>Core Colours</b> and <b>Cut Lengths Spec</b> (e.g. <code>500x2, 1000x1</code>) separated by commas.</span>
+      </div>
       <div id="uploadResultBanner" class="banner-box banner-info" style="margin-top:10px; margin-bottom:0;">
-        Upload a master file or load demo cable jobs to inspect routing, E-Beam insertion, and sets.
+        Upload a master file, download the template format, or load demo cable jobs to inspect routing, E-Beam insertion, and sets.
       </div>
     </div>
 
@@ -1070,29 +1155,64 @@ function buildRouteForJob(rec) {
   }));
 }
 
-function buildSetsForJob(rec) {
-  const planned = Number(rec.planned_qty || 1000);
-  const spec = String(rec.cut_lengths_spec || "").trim();
-  let lengths = [];
-  if (spec) {
-    spec.split(/[,;]+/).forEach(tok => {
-      const m = tok.trim().toLowerCase().match(/(\d+(?:\.\d+)?)\s*[x*]\s*(\d+)/);
+function parseCutLengthList(spec, plannedFallback) {
+  const planned = toSolidNumber(plannedFallback, 1000);
+  const s = String(spec || "").trim();
+  const lengths = [];
+  if (s) {
+    s.split(",").forEach(rawTok => {
+      const tok = rawTok.trim();
+      if (!tok) return;
+      const m = tok.toLowerCase().match(/^0*(\d+(?:\.\d+)?)\s*[x*]\s*0*(\d+)$/);
       if (m) {
-        const len = parseFloat(m[1]);
-        const cnt = parseInt(m[2], 10);
-        for (let i = 0; i < cnt; i++) lengths.push(len);
+        const len = toSolidNumber(m[1], NaN);
+        const cnt = toSolidNumber(m[2], NaN);
+        if (Number.isFinite(len) && len > 0 && Number.isFinite(cnt) && cnt > 0) {
+          for (let i = 0; i < cnt; i++) lengths.push(len);
+        }
       } else {
-        const v = parseFloat(tok.trim());
-        if (v > 0) lengths.push(v);
+        const v = toSolidNumber(tok, NaN);
+        if (Number.isFinite(v) && v > 0) lengths.push(v);
       }
     });
   }
-  if (!lengths.length) lengths = [planned];
-  const colors = String(rec.insl_color || "BLACK,RED").split(/[,&/]+/).map(s => s.trim().toUpperCase()).filter(Boolean);
+  return lengths.length ? lengths : [planned];
+}
+
+function parseCoreColorList(colorSpec, totalCores) {
+  const raw = String(colorSpec || "").trim();
+  let list = [];
+  if (raw) {
+    list = raw
+      .split(",")
+      .map(c => c.replace(/\band\b/gi, " ").replace(/&/g, " ").replace(/\s+/g, " ").trim().toUpperCase())
+      .filter(Boolean);
+  }
+  const nCores = Math.max(1, toSolidNumber(totalCores, 1));
+  if (!list.length) {
+    list = ["BLACK", "RED"];
+  }
+  if (nCores > 1 && list.length < nCores) {
+    const expanded = [];
+    for (let i = 0; i < nCores; i++) {
+      expanded.push(list[i % list.length]);
+    }
+    return expanded;
+  }
+  return list;
+}
+
+function buildSetsForJob(rec) {
+  const lengths = parseCutLengthList(rec.cut_lengths_spec, rec.planned_qty || 1000);
+  const colors = parseCoreColorList(rec.insl_color, rec.total_cores);
   const setList = [];
   lengths.forEach((len, idx) => {
     const sNo = idx + 1;
-    colors.forEach(c => setList.push(`${len} ${c}-${sNo}`));
+    setList.push(`${len} COND-SET-${sNo}`);
+    colors.forEach((c, cIdx) => {
+      const coreTag = colors.length > 1 ? `C${cIdx + 1}-${c}` : c;
+      setList.push(`${len} ${coreTag}-${sNo}`);
+    });
     setList.push(`${len} SET-${sNo}`);
   });
   return setList;
@@ -1223,6 +1343,12 @@ function openTab(tabName) {
   document.querySelectorAll(".nav-btn").forEach(btn => {
     btn.classList.toggle("active", btn.dataset.tab === tabName);
   });
+  if (tabName === "scan") {
+    const jn = document.getElementById("scanJobInput")?.value.trim();
+    const job = state.jobs.find(j => j.job_number === jn);
+    const opCode = document.getElementById("scanOpSelect")?.value || "";
+    renderScannedJobSummary(job || null, opCode);
+  }
   if (tabName === "reports") renderReportTable();
   if (tabName === "admin") renderAdminTables();
 }
@@ -1463,6 +1589,131 @@ function updateShiftBanner() {
 }
 
 /* JOB SCAN & STAGE GATE */
+function escapeHtml(str) {
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function parseQtyTolerance(rawTol) {
+  const raw = String(rawTol ?? "").trim();
+  if (!raw) {
+    return { negFrac: 0.10, posFrac: 0.10, label: "±10%", isDefault: true };
+  }
+  const s = raw.replace(/%/g, "").replace(/\s+/g, "");
+  // Asymmetric format like -2/+0 or +5/-2
+  const asym = s.match(/^([+-]?\d+(?:\.\d+)?)\/([+-]?\d+(?:\.\d+)?)$/);
+  if (asym) {
+    const a = parseFloat(asym[1]);
+    const b = parseFloat(asym[2]);
+    let negPct = 0;
+    let posPct = 0;
+    [a, b].forEach(v => {
+      if (v < 0) negPct = Math.abs(v);
+      else if (v > 0) posPct = v;
+    });
+    return {
+      negFrac: negPct / 100,
+      posFrac: posPct / 100,
+      label: raw.includes("%") ? raw : `${raw}%`,
+      isDefault: false
+    };
+  }
+  // Symmetric +/-X or ±X
+  const sym = s.match(/^(?:\+\/-|±)(\d+(?:\.\d+)?)$/);
+  if (sym) {
+    const v = parseFloat(sym[1]);
+    return {
+      negFrac: v / 100,
+      posFrac: v / 100,
+      label: `±${v}%`,
+      isDefault: false
+    };
+  }
+  // Single signed or unsigned number like +2, +3%, -2, 5
+  const single = s.match(/^([+-]?\d+(?:\.\d+)?)$/);
+  if (single) {
+    const v = parseFloat(single[1]);
+    if (v < 0) {
+      return { negFrac: Math.abs(v) / 100, posFrac: 0, label: `${v}%`, isDefault: false };
+    }
+    return { negFrac: 0, posFrac: v / 100, label: `+${v}%`, isDefault: false };
+  }
+  return { negFrac: 0.10, posFrac: 0.10, label: raw, isDefault: true };
+}
+
+function getJobTolBounds(job) {
+  const tol = parseQtyTolerance(job && job.qty_tol);
+  return {
+    negFrac: tol.negFrac,
+    posFrac: tol.posFrac,
+    label: tol.label,
+    isDefault: tol.isDefault
+  };
+}
+
+function renderScannedJobSummary(job, opCode) {
+  const box = document.getElementById("scanJobDetailsBox");
+  const cEl = document.getElementById("topCardCustomer");
+  const jEl = document.getElementById("topCardJobTag");
+  const dEl = document.getElementById("topCardDescription");
+  const sEl = document.getElementById("topCardStageTag");
+  const pEl = document.getElementById("topCardPlannedQty");
+  const sdEl = document.getElementById("topCardStageDone");
+  const tEl = document.getElementById("topCardTolerance");
+  const trEl = document.getElementById("topCardTolRange");
+
+  if (!job) {
+    if (cEl) cEl.textContent = "—";
+    if (jEl) jEl.textContent = "Job: —";
+    if (dEl) dEl.textContent = "—";
+    if (sEl) sEl.textContent = "Stage: —";
+    if (pEl) pEl.textContent = "0 m";
+    if (sdEl) sdEl.textContent = "Stage Done: 0 m";
+    if (tEl) tEl.textContent = "±10%";
+    if (trEl) trEl.textContent = "Range: 0 – 0 m";
+    if (box) {
+      box.classList.add("hidden");
+      box.innerHTML = "";
+    }
+    return;
+  }
+  const pQty = Number(job.planned_qty || 0);
+  const tol = getJobTolBounds(job);
+  const minTol = pQty * (1 - tol.negFrac);
+  const maxTol = pQty * (1 + tol.posFrac);
+  const stageObj = (job.route || []).find(r => r.op_code === opCode) || (job.route || [])[0];
+  const stageLabel = stageObj ? `${stageObj.op_code} - ${stageObj.op_name}` : (opCode || "-");
+  const stageDone = stageObj ? getStageCompleted(job.job_number, stageObj.op_code) : 0;
+
+  if (cEl) cEl.textContent = job.customer_name || "-";
+  if (jEl) jEl.textContent = `Job: ${job.job_number} (Plant ${job.plant_code || "-"})`;
+  if (dEl) dEl.textContent = job.description || "-";
+  if (sEl) sEl.textContent = `Stage: ${stageLabel}`;
+  if (pEl) pEl.textContent = `${fmtNum(pQty)} m`;
+  if (sdEl) sdEl.textContent = `Stage Done: ${fmtNum(stageDone)} m`;
+  if (tEl) tEl.textContent = tol.label;
+  if (trEl) trEl.textContent = `Range: ${fmtNum(minTol)} – ${fmtNum(maxTol)} m`;
+
+  if (box) {
+    box.classList.remove("hidden");
+    box.innerHTML =
+      `<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">` +
+        `<b>Job: ${escapeHtml(job.job_number)}</b>` +
+        `<span class="badge badge-ok">Stage: ${escapeHtml(stageLabel)}</span>` +
+      `</div>` +
+      `<div><b>Customer:</b> ${escapeHtml(job.customer_name || "-")}</div>` +
+      `<div><b>Description:</b> ${escapeHtml(job.description || "-")}</div>` +
+      `<div style="margin-top:4px; padding-top:4px; border-top:1px solid #BFDBFE;">` +
+        `<b>Planned Qty:</b> ${fmtNum(pQty)} m &nbsp;|&nbsp; ` +
+        `<b>Tolerance (${escapeHtml(tol.label)}):</b> ${fmtNum(minTol)} &ndash; ${fmtNum(maxTol)} m &nbsp;|&nbsp; ` +
+        `<b>Stage Done:</b> ${fmtNum(stageDone)} m` +
+      `</div>`;
+  }
+}
+
 function onJobCardLoaded() {
   const jn = document.getElementById("scanJobInput").value.trim();
   const job = state.jobs.find(j => j.job_number === jn);
@@ -1470,10 +1721,20 @@ function onJobCardLoaded() {
   const setSel = document.getElementById("scanSetSelect");
   opSel.innerHTML = "";
   setSel.innerHTML = "";
-  if (!job) return;
+  if (!job) {
+    renderScannedJobSummary(null, "");
+    return;
+  }
   (job.route || []).forEach(r => opSel.appendChild(new Option(`${r.op_code} - ${r.op_name}`, r.op_code)));
+  renderScannedJobSummary(job, opSel.value);
   refreshSetDropdownStatus();
 }
+document.getElementById("scanJobInput").addEventListener("input", () => {
+  const jn = document.getElementById("scanJobInput").value.trim();
+  const job = state.jobs.find(j => j.job_number === jn);
+  if (job) onJobCardLoaded();
+  else renderScannedJobSummary(null, "");
+});
 document.getElementById("scanJobInput").addEventListener("change", onJobCardLoaded);
 document.getElementById("scanJobInput").addEventListener("keydown", (e) => {
   if (e.key === "Enter") { e.preventDefault(); onJobCardLoaded(); document.getElementById("btnValidateScan").click(); }
@@ -1533,8 +1794,8 @@ document.getElementById("btnOpenCameraScan").addEventListener("click", async () 
   }
 });
 
-const TOL_POS = 0.10; // +10% positive tolerance ceiling
-const TOL_NEG = 0.10; // -10% negative tolerance completion threshold (90%)
+const TOL_POS = 0.10; // fallback +10% positive tolerance ceiling
+const TOL_NEG = 0.10; // fallback -10% negative tolerance completion threshold
 
 function extractSetIndex(setTag) {
   const m = String(setTag || "").match(/-(\d+)(?:\s*\(|$|-|\s*\[)/);
@@ -1567,26 +1828,35 @@ function refreshSetDropdownStatus() {
   const opCode = document.getElementById("scanOpSelect").value;
   const setSel = document.getElementById("scanSetSelect");
   const job = state.jobs.find(j => j.job_number === jn);
+  renderScannedJobSummary(job, opCode);
   if (!job || !setSel) return;
+  const tol = getJobTolBounds(job);
   const prevVal = setSel.value;
   setSel.innerHTML = "";
-  (job.sets || []).forEach(s => {
+  const allSets = job.sets || [];
+  const filteredSets = opCode === "1000"
+    ? allSets.filter(s => s.includes("COND-SET-") || s.includes(" SET-"))
+    : opCode === "1600" || opCode === "1605"
+      ? allSets.filter(s => !s.includes("COND-SET-"))
+      : allSets;
+  const listToShow = filteredSets.length ? filteredSets : allSets;
+  listToShow.forEach(s => {
     const clean = normalizeSetTag(s);
     const setPlan = extractSetPlannedLen(clean, job.planned_qty);
     const done = opCode ? getExactSetCompleted(jn, opCode, clean) : 0;
-    const minOk = setPlan * (1 - TOL_NEG);
-    const maxCap = setPlan * (1 + TOL_POS);
+    const minOk = setPlan * (1 - tol.negFrac);
+    const maxCap = setPlan * (1 + tol.posFrac);
     let label = clean;
     if (setPlan > 0 && done >= maxCap - 0.01) {
-      label = `${clean} [MAX +10% FULL: ${fmtNum(done)}/${fmtNum(maxCap)}m]`;
+      label = `${clean} [MAX (${tol.label}) FULL: ${fmtNum(done)}/${fmtNum(maxCap)}m]`;
     } else if (setPlan > 0 && done >= minOk - 0.01) {
-      label = `${clean} [DONE ±10%: ${fmtNum(done)}/${fmtNum(setPlan)}m]`;
+      label = `${clean} [DONE (${tol.label}): ${fmtNum(done)}/${fmtNum(setPlan)}m]`;
     } else if (done > 0) {
       label = `${clean} [PARTIAL: ${fmtNum(done)}/${fmtNum(setPlan)}m]`;
     }
     setSel.appendChild(new Option(label, clean));
   });
-  if (prevVal) setSel.value = prevVal;
+  if (prevVal && [...setSel.options].some(o => o.value === prevVal)) setSel.value = prevVal;
 }
 
 document.getElementById("scanOpSelect").addEventListener("change", refreshSetDropdownStatus);
@@ -1619,15 +1889,16 @@ document.getElementById("btnValidateScan").addEventListener("click", () => {
     return;
   }
   const stage = job.route[idx];
+  const tol = getJobTolBounds(job);
   const jobPlan = Number(job.planned_qty || 0);
-  const jobMaxCap = jobPlan * (1 + TOL_POS);
-  const jobMinDone = jobPlan * (1 - TOL_NEG);
+  const jobMaxCap = jobPlan * (1 + tol.posFrac);
+  const jobMinDone = jobPlan * (1 - tol.negFrac);
   const jobStageDone = getStageCompleted(jn, opCode);
   const jobTolRemaining = Math.max(0, jobMaxCap - jobStageDone);
 
   const setPlan = extractSetPlannedLen(cleanSet, jobPlan);
-  const setMaxCap = setPlan * (1 + TOL_POS);
-  const setMinDone = setPlan * (1 - TOL_NEG);
+  const setMaxCap = setPlan * (1 + tol.posFrac);
+  const setMinDone = setPlan * (1 - tol.negFrac);
   const setStageDone = cleanSet ? getExactSetCompleted(jn, opCode, cleanSet) : 0;
   const setTolRemaining = Math.max(0, setMaxCap - setStageDone);
 
@@ -1657,7 +1928,7 @@ document.getElementById("btnValidateScan").addEventListener("click", () => {
   }
 
   lastValidatedContext = {
-    job, stage, avail, cleanSet,
+    job, stage, avail, cleanSet, tolLabel: tol.label,
     setPlan, setMaxCap, setMinDone, setStageDone, setTolRemaining,
     jobPlan, jobMaxCap, jobMinDone, jobStageDone, jobTolRemaining
   };
@@ -1665,21 +1936,21 @@ document.getElementById("btnValidateScan").addEventListener("click", () => {
 
   if (jobTolRemaining <= 0.01) {
     banner.className = "banner-box banner-err";
-    banner.textContent = `JOB MAX (+10%) REACHED: ${fmtNum(jobStageDone)} m logged (Max allowed: ${fmtNum(jobMaxCap)} m). Further entry blocked.`;
+    banner.textContent = `JOB MAX (${tol.label}) REACHED: ${fmtNum(jobStageDone)} m logged (Max allowed: ${fmtNum(jobMaxCap)} m). Further entry blocked.`;
     return;
   }
   if (cleanSet && setTolRemaining <= 0.01) {
     banner.className = "banner-box banner-err";
-    banner.textContent = `SET MAX (+10%) REACHED for ${cleanSet}: ${fmtNum(setStageDone)} m logged (Max allowed: ${fmtNum(setMaxCap)} m).`;
+    banner.textContent = `SET MAX (${tol.label}) REACHED for ${cleanSet}: ${fmtNum(setStageDone)} m logged (Max allowed: ${fmtNum(setMaxCap)} m).`;
     return;
   }
 
   const setStatusTag = (setPlan > 0 && setStageDone >= setMinDone - 0.01)
-    ? `Already within ±10% (${fmtNum(setStageDone)}/${fmtNum(setPlan)}m), max +10% headroom left: ${fmtNum(setTolRemaining)} m`
-    : `Set headroom up to +10%: ${fmtNum(setTolRemaining)} m (Plan: ${fmtNum(setPlan)}m, Max: ${fmtNum(setMaxCap)}m)`;
+    ? `Already within ${tol.label} (${fmtNum(setStageDone)}/${fmtNum(setPlan)}m), max headroom left: ${fmtNum(setTolRemaining)} m`
+    : `Set headroom (${tol.label}): ${fmtNum(setTolRemaining)} m (Plan: ${fmtNum(setPlan)}m, Max: ${fmtNum(setMaxCap)}m)`;
 
   banner.className = "banner-box banner-ok";
-  banner.textContent = `GATE PASSED: ${stage.op_code} - ${stage.op_name} | Job +10% Headroom: ${fmtNum(jobTolRemaining)} m | ${setStatusTag}${setNote}`;
+  banner.textContent = `GATE PASSED: ${stage.op_code} - ${stage.op_name} | Job Headroom (${tol.label}): ${fmtNum(jobTolRemaining)} m | ${setStatusTag}${setNote}`;
 });
 
 document.getElementById("btnSubmitProduction").addEventListener("click", () => {
@@ -1700,31 +1971,31 @@ document.getElementById("btnSubmitProduction").addEventListener("click", () => {
     return;
   }
   const {
-    job, stage, avail, cleanSet,
+    job, stage, avail, cleanSet, tolLabel,
     setPlan, setMaxCap, setStageDone, setTolRemaining,
     jobPlan, jobMaxCap, jobStageDone, jobTolRemaining
   } = lastValidatedContext;
   const remarks = document.getElementById("scanRemarksInput").value.trim();
   const routeIdx = (job.route || []).findIndex(r => r.op_code === stage.op_code);
 
-  // 1. Hard block if achieved length exceeds +10% tolerance cap on this Set (unless explicit rework/override remark)
+  // 1. Hard block if achieved length exceeds VC_QTY_TOL cap on this Set (unless explicit rework/override remark)
   if (cleanSet && setPlan > 0 && achieved > (setTolRemaining + 0.01) && !remarks) {
     alert(
-      `BLOCKED (+10% Set Tolerance Limit):\n` +
-      `Set '${cleanSet}' planned length is ${fmtNum(setPlan)} m (Max +10% = ${fmtNum(setMaxCap)} m).\n` +
+      `BLOCKED (${tolLabel} Set Tolerance Limit):\n` +
+      `Set '${cleanSet}' planned length is ${fmtNum(setPlan)} m (Max = ${fmtNum(setMaxCap)} m).\n` +
       `Already logged: ${fmtNum(setStageDone)} m | Max remaining allowed: ${fmtNum(setTolRemaining)} m.\n` +
-      `Entered (${fmtNum(achieved)} m) exceeds +10% limit.`
+      `Entered (${fmtNum(achieved)} m) exceeds tolerance limit.`
     );
     return;
   }
 
-  // 2. Hard block if achieved length exceeds +10% tolerance cap on Overall Job Qty
+  // 2. Hard block if achieved length exceeds VC_QTY_TOL cap on Overall Job Qty
   if (jobPlan > 0 && achieved > (jobTolRemaining + 0.01) && !remarks) {
     alert(
-      `BLOCKED (+10% Overall Job Tolerance Limit):\n` +
-      `Job '${job.job_number}' planned qty is ${fmtNum(jobPlan)} m (Max +10% = ${fmtNum(jobMaxCap)} m).\n` +
+      `BLOCKED (${tolLabel} Overall Job Tolerance Limit):\n` +
+      `Job '${job.job_number}' planned qty is ${fmtNum(jobPlan)} m (Max = ${fmtNum(jobMaxCap)} m).\n` +
       `Already logged at stage ${stage.op_code}: ${fmtNum(jobStageDone)} m | Max remaining allowed: ${fmtNum(jobTolRemaining)} m.\n` +
-      `Entered (${fmtNum(achieved)} m) exceeds +10% limit.`
+      `Entered (${fmtNum(achieved)} m) exceeds tolerance limit.`
     );
     return;
   }
@@ -1762,6 +2033,7 @@ document.getElementById("btnSubmitProduction").addEventListener("click", () => {
   saveState();
   updateShiftBanner();
   refreshSetDropdownStatus();
+  renderScannedJobSummary(job, stage.op_code);
   refreshAll();
   lastValidatedContext = null;
   document.getElementById("scanScrapInput").value = "0";
@@ -1816,7 +2088,7 @@ document.getElementById("btnLoadSampleData").addEventListener("click", () => {
     {
       job_number: "TCL-2401-1", plant_code: "1400", sales_order_no: "TCL-2401", item_no: 1,
       customer_name: "NTPC Instrumentation", description: "12 Pair Shielded Instrumentation Cable",
-      planned_qty: 2000, unit_rate: 185, readiness_date: "2026-12-05",
+      planned_qty: 2000, qty_tol: "+2%", unit_rate: 185, readiness_date: "2026-12-05",
       cable_type: "pair", total_cores: 24, cond_size: 1.5, cond_matr: "COPPER",
       insl_matr: "HRPVC", insl_color: "BLACK,BLUE", inner1_matr: "FRLS PVC", gi_matr: "GI WIRE", outer_matr: "FRLS PVC",
       cut_lengths_spec: "500x2, 1000x1"
@@ -1824,7 +2096,7 @@ document.getElementById("btnLoadSampleData").addEventListener("click", () => {
     {
       job_number: "TCL-2402-1", plant_code: "1650", sales_order_no: "TCL-2402", item_no: 1,
       customer_name: "BHEL Power Sector", description: "E-Beam Cross-Linked Control Cable",
-      planned_qty: 1500, unit_rate: 240, readiness_date: "2026-12-10",
+      planned_qty: 1500, qty_tol: "+/-5%", unit_rate: 240, readiness_date: "2026-12-10",
       cable_type: "multi", total_cores: 7, cond_size: 2.5, cond_matr: "COPPER",
       insl_matr: "EB-XLPO", insl_color: "RED,YELLOW,BLUE", inner1_matr: "", gi_matr: "", outer_matr: "EB-ZHFR",
       cut_lengths_spec: "750x2"
@@ -1832,7 +2104,7 @@ document.getElementById("btnLoadSampleData").addEventListener("click", () => {
     {
       job_number: "TCL-2403-1", plant_code: "1900", sales_order_no: "TCL-2403", item_no: 1,
       customer_name: "PGCIL Substation", description: "3.5 Core x 95 sqmm Armoured Power Cable",
-      planned_qty: 1200, unit_rate: 620, readiness_date: "2026-11-25",
+      planned_qty: 1200, qty_tol: "-2/+0%", unit_rate: 620, readiness_date: "2026-11-25",
       cable_type: "power", total_cores: 4, cond_size: 95, cond_matr: "ALUMINIUM",
       insl_matr: "XLPE", insl_color: "RED,YELLOW,BLUE,BLACK", inner1_matr: "PVC", gi_matr: "GI STRIP", outer_matr: "PVC",
       cut_lengths_spec: "600x2"
@@ -1978,6 +2250,7 @@ function importParsedRows(records, targetPlant) {
       customer_name: String(rec["Customer Name"] || "").trim(),
       description: String(rec["Description"] || "").trim(),
       planned_qty: toSolidNumber(rec["Planned Qty"] ?? rec["Order Quantity"] ?? rec["VC_VBAP_KWMENG"], 0),
+      qty_tol: String(rec["VC_QTY_TOL"] ?? rec["Tolerance"] ?? "").trim(),
       unit_rate: toSolidNumber(rec["Unit Rate"], 0),
       readiness_date: String(rec["Readiness Date"] || "").trim(),
       cable_type: String(rec["VC_IC_CABLE_TYPE"] || "").trim(),
@@ -1985,7 +2258,7 @@ function importParsedRows(records, targetPlant) {
       cond_size: toSolidNumber(rec["VC_COND_SIZE"], 2.5),
       cond_matr: String(rec["VC_COND_MATR"] || "COPPER").trim(),
       insl_matr: String(rec["VC_INSL_MATR"] || "").trim(),
-      insl_color: String(rec["VC_INSL_COLOR"] || "").trim(),
+      insl_color: String(rec["Core Colours"] || rec["Core Colors"] || rec["VC_INSL_COLOR"] || "").trim(),
       inner1_matr: String(rec["VC_INR_SHEATH_MATERIAL"] || "").trim(),
       gi_matr: String(rec["VC_ARM_MATR & SIZE"] || "").trim(),
       outer_matr: String(rec["VC_OUT_SHEATH_MATERIAL"] || "").trim(),
@@ -2092,8 +2365,9 @@ function renderReportTable() {
   if (type === "wip") {
     rows = jobs.map(j => {
       const osDone = activeLogs.filter(l => l.job_number === j.job_number && l.op_code === "6600").reduce((s, x) => s + Number(x.achieved_len || 0), 0);
-      const disp = osDone >= 0.90 * Number(j.planned_qty || 0) && Number(j.planned_qty || 0) > 0 ? "FG Ready" : "In-Progress";
-      return { Job: j.job_number, Plant: j.plant_code, Customer: j.customer_name, Planned: fmtNum(j.planned_qty), OS_m: fmtNum(osDone), Status: disp };
+      const tol = getJobTolBounds(j);
+      const disp = osDone >= (1 - tol.negFrac) * Number(j.planned_qty || 0) && Number(j.planned_qty || 0) > 0 ? "FG Ready" : "In-Progress";
+      return { Job: j.job_number, Plant: j.plant_code, Customer: j.customer_name, Planned: fmtNum(j.planned_qty), Tol: tol.label, OS_m: fmtNum(osDone), Status: disp };
     });
   } else if (type === "stock") {
     jobs.forEach(j => {
@@ -2113,8 +2387,9 @@ function renderReportTable() {
     rows = pJobs.map(j => {
       const osDone = activeLogs.filter(l => l.job_number === j.job_number && l.op_code === "6600").reduce((s, x) => s + Number(x.achieved_len || 0), 0);
       const pQty = Number(j.planned_qty || 0);
-      const status = (pQty > 0 && osDone >= 0.90 * pQty) ? "Completed" : "Pending";
-      return { Readiness: j.readiness_date || "", Customer: j.customer_name || "", Job: j.job_number, Planned: fmtNum(pQty), Done: fmtNum(osDone), Pend: fmtNum(Math.max(0, pQty - osDone)), Status: status };
+      const tol = getJobTolBounds(j);
+      const status = (pQty > 0 && osDone >= (1 - tol.negFrac) * pQty) ? "Completed" : "Pending";
+      return { Readiness: j.readiness_date || "", Customer: j.customer_name || "", Job: j.job_number, Planned: fmtNum(pQty), Tol: tol.label, Done: fmtNum(osDone), Pend: fmtNum(Math.max(0, pQty - osDone)), Status: status };
     }).sort((a, b) => (a.Readiness || "9999").localeCompare(b.Readiness || "9999") || a.Customer.localeCompare(b.Customer));
   } else if (type === "otd") {
     hl = "otd";
@@ -2540,6 +2815,99 @@ document.getElementById("btnConfirmResetPw").addEventListener("click", () => {
   document.getElementById("resetFullName").value = "";
   document.getElementById("resetNewPw").value = "";
   document.getElementById("resetConfirmPw").value = "";
+});
+
+const MASTER_TEMPLATE_HEADERS = [
+  "Plant",
+  "Sales Order",
+  "Item No",
+  "Customer Name",
+  "Description",
+  "Planned Qty",
+  "VC_QTY_TOL",
+  "Unit Rate",
+  "Readiness Date",
+  "VC_IC_CABLE_TYPE",
+  "VC_NO_OF_CORES",
+  "VC_COND_SIZE",
+  "VC_COND_MATR",
+  "VC_INSL_MATR",
+  "Core Colours",
+  "VC_INR_SHEATH_MATERIAL",
+  "VC_ARM_MATR & SIZE",
+  "VC_OUT_SHEATH_MATERIAL",
+  "Cut Lengths Spec"
+];
+
+function getMasterTemplateRows(selectedPlant) {
+  const p = stripLeadingZeros(selectedPlant) || "1400";
+  return [
+    {
+      "Plant": p,
+      "Sales Order": "TCL-2501",
+      "Item No": 1,
+      "Customer Name": "Sample Customer Pvt Ltd",
+      "Description": "Multi-Core Screened Cable",
+      "Planned Qty": 2000,
+      "VC_QTY_TOL": "+2%",
+      "Unit Rate": 185,
+      "Readiness Date": "2026-12-15",
+      "VC_IC_CABLE_TYPE": "multi",
+      "VC_NO_OF_CORES": 4,
+      "VC_COND_SIZE": 2.5,
+      "VC_COND_MATR": "COPPER",
+      "VC_INSL_MATR": "HRPVC",
+      "Core Colours": "RED, YELLOW, BLUE, BLACK",
+      "VC_INR_SHEATH_MATERIAL": "FRLS PVC",
+      "VC_ARM_MATR & SIZE": "GI WIRE",
+      "VC_OUT_SHEATH_MATERIAL": "FRLS PVC",
+      "Cut Lengths Spec": "500x2, 1000x1"
+    },
+    {
+      "Plant": p,
+      "Sales Order": "TCL-2502",
+      "Item No": 1,
+      "Customer Name": "Sample Utility Corp",
+      "Description": "E-Beam Cross-Linked Cable",
+      "Planned Qty": 1500,
+      "VC_QTY_TOL": "+/-5%",
+      "Unit Rate": 240,
+      "Readiness Date": "2026-12-20",
+      "VC_IC_CABLE_TYPE": "multi",
+      "VC_NO_OF_CORES": 3,
+      "VC_COND_SIZE": 4,
+      "VC_COND_MATR": "COPPER",
+      "VC_INSL_MATR": "EB-XLPO",
+      "Core Colours": "RED, BLACK, BLUE",
+      "VC_INR_SHEATH_MATERIAL": "",
+      "VC_ARM_MATR & SIZE": "",
+      "VC_OUT_SHEATH_MATERIAL": "EB-ZHFR",
+      "Cut Lengths Spec": "750x2"
+    }
+  ];
+}
+
+document.getElementById("btnDownloadMasterFormat").addEventListener("click", () => {
+  const targetPlant = document.getElementById("uploadPlantSelect")?.value || "1400";
+  const rows = getMasterTemplateRows(targetPlant);
+  if (typeof XLSX !== "undefined") {
+    const ws = XLSX.utils.json_to_sheet(rows, { header: MASTER_TEMPLATE_HEADERS });
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "MasterPlanFormat");
+    XLSX.writeFile(wb, `CableMES_Master_Plan_Format_Plant_${stripLeadingZeros(targetPlant) || "ALL"}.xlsx`);
+  } else {
+    const csvLines = [
+      MASTER_TEMPLATE_HEADERS.map(h => `"${h.replace(/"/g, '""')}"`).join(","),
+      ...rows.map(r => MASTER_TEMPLATE_HEADERS.map(h => `"${String(r[h] ?? "").replace(/"/g, '""')}"`).join(","))
+    ];
+    const blob = new Blob([csvLines.join("\n")], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `CableMES_Master_Plan_Format_Plant_${stripLeadingZeros(targetPlant) || "ALL"}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
 });
 
 // Manual credential login initialized
