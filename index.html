@@ -1598,10 +1598,24 @@ function escapeHtml(str) {
 }
 
 function parseQtyTolerance(rawTol) {
+  // Handle Excel percentage numeric values (e.g., 0.03 stored by Excel when user types +3% or 3%)
+  if (typeof rawTol === "number" && Number.isFinite(rawTol)) {
+    if (rawTol === 0) {
+      return { negFrac: 0, posFrac: 0, label: "0%", isDefault: false };
+    }
+    // In Excel, typing 3% or +3% stores 0.03 (fractional < 1 and > -1)
+    const pct = (Math.abs(rawTol) < 1) ? Number((rawTol * 100).toFixed(4)) : rawTol;
+    if (pct < 0) {
+      return { negFrac: Math.abs(pct) / 100, posFrac: 0, label: `${pct}%`, isDefault: false };
+    }
+    return { negFrac: 0, posFrac: pct / 100, label: `+${pct}%`, isDefault: false };
+  }
+
   const raw = String(rawTol ?? "").trim();
   if (!raw) {
     return { negFrac: 0.10, posFrac: 0.10, label: "±10%", isDefault: true };
   }
+  const hasPctSign = raw.includes("%");
   const s = raw.replace(/%/g, "").replace(/\s+/g, "");
   // Asymmetric format like -2/+0 or +5/-2
   const asym = s.match(/^([+-]?\d+(?:\.\d+)?)\/([+-]?\d+(?:\.\d+)?)$/);
@@ -1617,7 +1631,7 @@ function parseQtyTolerance(rawTol) {
     return {
       negFrac: negPct / 100,
       posFrac: posPct / 100,
-      label: raw.includes("%") ? raw : `${raw}%`,
+      label: hasPctSign ? raw : `${raw}%`,
       isDefault: false
     };
   }
@@ -1632,10 +1646,16 @@ function parseQtyTolerance(rawTol) {
       isDefault: false
     };
   }
-  // Single signed or unsigned number like +2, +3%, -2, 5
+  // Single signed or unsigned number like +2, +3%, -2, 5, or stringified Excel float "0.03"
   const single = s.match(/^([+-]?\d+(?:\.\d+)?)$/);
   if (single) {
-    const v = parseFloat(single[1]);
+    let v = parseFloat(single[1]);
+    if (!hasPctSign && v !== 0 && Math.abs(v) < 1) {
+      v = Number((v * 100).toFixed(4));
+    }
+    if (v === 0) {
+      return { negFrac: 0, posFrac: 0, label: "0%", isDefault: false };
+    }
     if (v < 0) {
       return { negFrac: Math.abs(v) / 100, posFrac: 0, label: `${v}%`, isDefault: false };
     }
@@ -2131,6 +2151,12 @@ document.getElementById("btnClearDemoData").addEventListener("click", () => {
   const removedJobs = beforeCount - state.jobs.length;
   saveState();
   refreshAll();
+  const curScanJn = document.getElementById("scanJobInput")?.value.trim();
+  if (curScanJn) {
+    const updatedJob = state.jobs.find(j => j.job_number === curScanJn);
+    const curOp = document.getElementById("scanOpSelect")?.value || "";
+    renderScannedJobSummary(updatedJob || null, curOp);
+  }
   const banner = document.getElementById("uploadResultBanner");
   if (removedJobs > 0) {
     banner.className = "banner-box banner-ok";
@@ -2227,41 +2253,60 @@ function parseCsvLine(line) {
   return out;
 }
 
+function pickColVal(rec, normMap, candidates) {
+  for (const cand of candidates) {
+    if (rec[cand] !== undefined && rec[cand] !== null && String(rec[cand]).trim() !== "") {
+      return rec[cand];
+    }
+    const nk = cand.toLowerCase().replace(/[^a-z0-9]/g, "");
+    if (normMap[nk] !== undefined && normMap[nk] !== null && String(normMap[nk]).trim() !== "") {
+      return normMap[nk];
+    }
+  }
+  return "";
+}
+
 function importParsedRows(records, targetPlant) {
   const cleanPlant = stripLeadingZeros(targetPlant);
   let count = 0;
   records.forEach(rawRec => {
     const rec = {};
+    const normMap = {};
     Object.keys(rawRec).forEach(k => {
-      rec[String(k).trim()] = rawRec[k];
+      const tk = String(k).trim();
+      rec[tk] = rawRec[k];
+      normMap[tk.toLowerCase().replace(/[^a-z0-9]/g, "")] = rawRec[k];
     });
-    const rowPlant = stripLeadingZeros(rec["Plant"] || rec["Plant Code"] || "");
+    const rowPlant = stripLeadingZeros(pickColVal(rec, normMap, ["Plant", "Plant Code", "WERKS"]));
     if (rowPlant && cleanPlant && rowPlant !== cleanPlant) return;
 
-    const so = stripLeadingZeros(rec["TCL_DomFirm_Quot"] || rec["VC_VBAP_VBELN"] || rec["Sales Order"] || "");
-    const itemNo = toSolidNumber(rec["Item No"] ?? rec["VC_VBAP_POSNR"], 1);
+    const so = stripLeadingZeros(pickColVal(rec, normMap, ["TCL_DomFirm_Quot", "VC_VBAP_VBELN", "Sales Order", "SO", "Order"]));
+    const itemNo = toSolidNumber(pickColVal(rec, normMap, ["Item No", "VC_VBAP_POSNR", "Item", "Posnr"]) || 1, 1);
     if (!so) return;
+
+    const rawTolVal = pickColVal(rec, normMap, ["VC_QTY_TOL", "VC QTY TOL", "Qty Tolerance", "Qty Tol", "Tolerance", "Tolerance (%)", "TOL"]);
+    const parsedTol = parseQtyTolerance(rawTolVal);
 
     const job = {
       job_number: `${so}-${itemNo}`,
       plant_code: cleanPlant,
       sales_order_no: so,
       item_no: itemNo,
-      customer_name: String(rec["Customer Name"] || "").trim(),
-      description: String(rec["Description"] || "").trim(),
-      planned_qty: toSolidNumber(rec["Planned Qty"] ?? rec["Order Quantity"] ?? rec["VC_VBAP_KWMENG"], 0),
-      qty_tol: String(rec["VC_QTY_TOL"] ?? rec["Tolerance"] ?? "").trim(),
-      unit_rate: toSolidNumber(rec["Unit Rate"], 0),
-      readiness_date: String(rec["Readiness Date"] || "").trim(),
-      cable_type: String(rec["VC_IC_CABLE_TYPE"] || "").trim(),
-      total_cores: toSolidNumber(rec["VC_NO_OF_CORES"], 1),
-      cond_size: toSolidNumber(rec["VC_COND_SIZE"], 2.5),
-      cond_matr: String(rec["VC_COND_MATR"] || "COPPER").trim(),
-      insl_matr: String(rec["VC_INSL_MATR"] || "").trim(),
-      insl_color: String(rec["Core Colours"] || rec["Core Colors"] || rec["VC_INSL_COLOR"] || "").trim(),
-      inner1_matr: String(rec["VC_INR_SHEATH_MATERIAL"] || "").trim(),
-      gi_matr: String(rec["VC_ARM_MATR & SIZE"] || "").trim(),
-      outer_matr: String(rec["VC_OUT_SHEATH_MATERIAL"] || "").trim(),
+      customer_name: String(pickColVal(rec, normMap, ["Customer Name", "Customer", "Sold-To Party", "NAME1"])).trim(),
+      description: String(pickColVal(rec, normMap, ["Description", "Material Description", "Cable Description", "MAKTX"])).trim(),
+      planned_qty: toSolidNumber(pickColVal(rec, normMap, ["Planned Qty", "Order Quantity", "VC_VBAP_KWMENG", "Qty", "Quantity"]) || 0, 0),
+      qty_tol: parsedTol.isDefault ? "" : parsedTol.label,
+      unit_rate: toSolidNumber(pickColVal(rec, normMap, ["Unit Rate", "Rate", "Price"]) || 0, 0),
+      readiness_date: String(pickColVal(rec, normMap, ["Readiness Date", "Delivery Date", "Due Date"])).trim(),
+      cable_type: String(pickColVal(rec, normMap, ["VC_IC_CABLE_TYPE", "Cable Type"])).trim(),
+      total_cores: toSolidNumber(pickColVal(rec, normMap, ["VC_NO_OF_CORES", "No of Cores", "Cores"]) || 1, 1),
+      cond_size: toSolidNumber(pickColVal(rec, normMap, ["VC_COND_SIZE", "Cond Size", "Conductor Size"]) || 2.5, 2.5),
+      cond_matr: String(pickColVal(rec, normMap, ["VC_COND_MATR", "Cond Matr", "Conductor Material"]) || "COPPER").trim(),
+      insl_matr: String(pickColVal(rec, normMap, ["VC_INSL_MATR", "Insulation Material"])).trim(),
+      insl_color: String(pickColVal(rec, normMap, ["Core Colours", "Core Colors", "VC_INSL_COLOR", "Colours"])).trim(),
+      inner1_matr: String(pickColVal(rec, normMap, ["VC_INR_SHEATH_MATERIAL", "Inner Sheath Material"])).trim(),
+      gi_matr: String(pickColVal(rec, normMap, ["VC_ARM_MATR & SIZE", "VC_ARM_MATR_SIZE", "Armour Material"])).trim(),
+      outer_matr: String(pickColVal(rec, normMap, ["VC_OUT_SHEATH_MATERIAL", "Outer Sheath Material"])).trim(),
       cut_lengths_spec: extractSapDrumCutLengths(rec),
     };
     job.route = buildRouteForJob(job);
@@ -2297,7 +2342,19 @@ document.getElementById("btnImportMaster").addEventListener("click", () => {
       const data = new Uint8Array(e.target.result);
       const wb = XLSX.read(data, { type: "array" });
       const sheet = wb.Sheets[wb.SheetNames[0]];
-      const rows = XLSX.utils.sheet_to_json(sheet, { defval: "" });
+      const rawRows = XLSX.utils.sheet_to_json(sheet, { defval: "" });
+      const fmtRows = XLSX.utils.sheet_to_json(sheet, { defval: "", raw: false });
+      const rows = rawRows.map((r, i) => {
+        const merged = { ...r };
+        const fr = fmtRows[i] || {};
+        Object.keys(merged).forEach(k => {
+          const fv = String(fr[k] ?? "").trim();
+          if (fv.includes("%") || /^([+-]?\d+(?:\.\d+)?)\/([+-]?\d+(?:\.\d+)?)$/.test(fv)) {
+            merged[k] = fv;
+          }
+        });
+        return merged;
+      });
       if (!rows.length) { alert("Excel sheet appears empty."); return; }
       importParsedRows(rows, targetPlant);
     };
