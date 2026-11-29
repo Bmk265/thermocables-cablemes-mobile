@@ -1,4 +1,4 @@
-const CACHE_NAME = "cablemes-mobile-v1-8";
+const CACHE_NAME = "cablemes-mobile-v2-0";
 const ASSETS = [
   "./",
   "./index.html",
