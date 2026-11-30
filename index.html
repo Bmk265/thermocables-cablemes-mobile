@@ -327,6 +327,19 @@
     max-height: 68vh;
     overflow-y: auto;
     position: relative;
+    scrollbar-width: thin;
+    scrollbar-color: #94A3B8 #F1F5F9;
+  }
+  .tbl-wrap.report-tbl-wrap::-webkit-scrollbar {
+    height: 8px;
+    width: 8px;
+  }
+  .tbl-wrap.report-tbl-wrap::-webkit-scrollbar-track {
+    background: #F1F5F9;
+  }
+  .tbl-wrap.report-tbl-wrap::-webkit-scrollbar-thumb {
+    background: #94A3B8;
+    border-radius: 4px;
   }
   .tbl-wrap.report-tbl-wrap th {
     position: sticky;
@@ -1216,16 +1229,37 @@ const DEFAULT_MACHINES = [
 
 const OP_CATALOG = {
   "1000": "CONDUCTOR",
+  "1200": "TAPE OVER COND",
+  "1400": "BRAIDING OVER CONDUCTOR",
   "1600": "INSULATION",
   "1605": "E-BEAM PROCESS (INSULATION)",
+  "1620": "2ND INSULATION",
+  "1700": "TAPE OVER INSULATION",
+  "1900": "BRAIDING OVER CORE",
   "2200": "PAIRING / TWISTING",
+  "2600": "TAPE OVER IND SHIELDING",
+  "2800": "BRAIDING OVER IND SHIELDING",
+  "3000": "SHEATH OVER PAIR / TWIST",
+  "3200": "COMMUNICATION PAIR",
+  "3800": "OVERALL SHIELDING",
   "4200": "LAYING",
+  "4300": "BRAIDING OVER LAYING",
   "4600": "INNER SHEATH",
   "4605": "E-BEAM PROCESS (INNER SHEATH)",
+  "4700": "TAPE OVER INNER SHEATH",
   "4800": "BRAIDING OVER INNER SHEATH",
+  "5050": "ADDITIONAL INNER SHEATH 1",
+  "5055": "TAPE OVER ADDITIONAL INNER SHEATH 1",
+  "5060": "ADDITIONAL INNER SHEATH 2",
+  "5100": "ARMOR BEDDING",
   "6000": "ARMORING",
+  "5070": "ADDITIONAL ARMOR",
+  "6200": "BRAIDING OVER ARMOR",
+  "6500": "ADDITIONAL OUTER SHEATH",
   "6600": "OUTER SHEATH",
   "6605": "E-BEAM PROCESS (OUTER SHEATH)",
+  "6700": "TAPE OVER OUTER SHEATH",
+  "6800": "BRAIDING OVER OUTER SHEATH",
   "7500": "PACKING",
   "8000": "Drum Schedule",
   "9000": "Final Inspection",
@@ -2602,17 +2636,43 @@ let reportColFilters = {}; // { colName: Set<string> | null } (null = all select
 let openFilterCol = null;
 let openFilterAnchorRect = null;
 
-// Stages from Insulation (1600) to Final Outer Sheath (6600)
+// All operation stages from stages.txt + E-Beam / Packing / Drum Schedule / Final Inspection
 const WIP_STAGE_COLS = [
-  { code: "1600", label: "Insulation" },
-  { code: "1605", label: "E-Beam Insl" },
-  { code: "2200", label: "Pairing" },
-  { code: "4200", label: "Laying" },
-  { code: "4600", label: "Inner Sheath" },
-  { code: "4605", label: "E-Beam IS" },
-  { code: "4800", label: "Braiding" },
-  { code: "6000", label: "Armoring" },
-  { code: "6600", label: "Outer Sheath" }
+  { code: "1000", label: "CONDUCTOR" },
+  { code: "1200", label: "TAPE OVER COND" },
+  { code: "1400", label: "BRAIDING OVER CONDUCTOR" },
+  { code: "1600", label: "INSULATION" },
+  { code: "1605", label: "E-BEAM INSL" },
+  { code: "1620", label: "2ND INSULATION" },
+  { code: "1700", label: "TAPE OVER INSULATION" },
+  { code: "1900", label: "BRAIDING OVER CORE" },
+  { code: "2200", label: "PAIRING / TWISTING" },
+  { code: "2600", label: "TAPE OVER IND SHIELDING" },
+  { code: "2800", label: "BRAIDING OVER IND SHIELDING" },
+  { code: "3000", label: "SHEATH OVER PAIR / TWIST" },
+  { code: "3200", label: "COMMUNICATION PAIR" },
+  { code: "3800", label: "OVERALL SHIELDING" },
+  { code: "4200", label: "LAYING" },
+  { code: "4300", label: "BRAIDING OVER LAYING" },
+  { code: "4600", label: "INNER SHEATH" },
+  { code: "4605", label: "E-BEAM IS" },
+  { code: "4700", label: "TAPE OVER INNER SHEATH" },
+  { code: "4800", label: "BRAIDING OVER INNER SHEATH" },
+  { code: "5050", label: "ADDITIONAL INNER SHEATH 1" },
+  { code: "5055", label: "TAPE OVER ADDITIONAL INNER SHEATH 1" },
+  { code: "5060", label: "ADDITIONAL INNER SHEATH 2" },
+  { code: "5100", label: "ARMOR BEDDING" },
+  { code: "6000", label: "ARMORING" },
+  { code: "5070", label: "ADDITIONAL ARMOR" },
+  { code: "6200", label: "BRAIDING OVER ARMOR" },
+  { code: "6500", label: "ADDITIONAL OUTER SHEATH" },
+  { code: "6600", label: "OUTER SHEATH" },
+  { code: "6605", label: "E-BEAM OS" },
+  { code: "6700", label: "TAPE OVER OUTER SHEATH" },
+  { code: "6800", label: "BRAIDING OVER OUTER SHEATH" },
+  { code: "7500", label: "PACKING" },
+  { code: "8000", label: "Drum Schedule" },
+  { code: "9000", label: "Final Inspection" }
 ];
 
 function formatColourAndWires(job, nextStageCode, activeLogs) {
@@ -2774,7 +2834,7 @@ function applyReportColumnFilters() {
           return acc + (Number.isFinite(n) ? n : 0);
         }, 0);
         const totalOS = filtered.reduce((acc, r) => {
-          const n = parseFloat(String(r["Outer Sheath"] || "0").replace(/,/g, ""));
+          const n = parseFloat(String(r["OUTER SHEATH"] || r["Outer Sheath"] || "0").replace(/,/g, ""));
           return acc + (Number.isFinite(n) ? n : 0);
         }, 0);
         rightMetric = `<span>Planned: <b>${fmtNum(totalPlan)} m</b> | Outer Sheath: <b>${fmtNum(totalOS)} m</b></span>`;
@@ -2914,6 +2974,25 @@ function renderReportTable() {
   let hl = null;
 
   if (type === "wip") {
+    const knownCodes = new Set(WIP_STAGE_COLS.map(s => s.code));
+    const extraStages = [];
+    const seenExtra = new Set();
+    jobs.forEach(j => {
+      (j.route || []).forEach(r => {
+        if (r.op_code && !knownCodes.has(r.op_code) && !seenExtra.has(r.op_code)) {
+          seenExtra.add(r.op_code);
+          extraStages.push({ code: r.op_code, label: r.op_name || OP_CATALOG[r.op_code] || ("OP " + r.op_code) });
+        }
+      });
+    });
+    activeLogs.forEach(l => {
+      if (l.op_code && !knownCodes.has(l.op_code) && !seenExtra.has(l.op_code)) {
+        seenExtra.add(l.op_code);
+        extraStages.push({ code: l.op_code, label: l.op_name || OP_CATALOG[l.op_code] || ("OP " + l.op_code) });
+      }
+    });
+    const allWipStages = [...WIP_STAGE_COLS, ...extraStages];
+
     rows = jobs.map(j => {
       const routeCodes = new Set((j.route || []).map(r => r.op_code));
       const rowObj = {
@@ -2922,7 +3001,7 @@ function renderReportTable() {
         "Description": j.description || "-",
         "Planned Qty": fmtNum(j.planned_qty)
       };
-      WIP_STAGE_COLS.forEach(st => {
+      allWipStages.forEach(st => {
         const doneQty = activeLogs
           .filter(l => l.job_number === j.job_number && l.op_code === st.code)
           .reduce((s, x) => s + Number(x.achieved_len || 0), 0);
